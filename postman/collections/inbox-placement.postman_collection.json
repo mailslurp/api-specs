@@ -61,7 +61,8 @@
     {
       "key": "apiKey",
       "value": "",
-      "type": "secret"
+      "type": "string",
+      "description": "Your MailSlurp API key. Set it in the MailSlurp environment (as a secret) or here."
     },
     {
       "key": "placementTestId",

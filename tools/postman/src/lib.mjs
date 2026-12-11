@@ -49,8 +49,9 @@ export function script(listen, lines) {
 
 export function variables(map) {
   return Object.entries(map).map(([key, value]) => {
+    // Collection format v2.1 has no secret type; the MailSlurp environment marks apiKey secret.
     const v = { key, value: value ?? "", type: "string" };
-    if (key === "apiKey") v.type = "secret";
+    if (key === "apiKey") v.description = "Your MailSlurp API key. Set it in the MailSlurp environment (as a secret) or here.";
     return v;
   });
 }
