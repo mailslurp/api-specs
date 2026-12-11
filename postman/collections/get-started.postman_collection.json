@@ -1,0 +1,1076 @@
+{
+  "info": {
+    "name": "MailSlurp: Get started, send and receive email",
+    "description": "![Send and receive email with MailSlurp](https://raw.githubusercontent.com/mailslurp/api-specs/main/tools/postman/assets/banner-get-started.png)\n\nCreate two real email addresses, send an email from one to the other, then wait for it to arrive and read it: subject, body, links and attachments. Every request has tests, so you can run the whole collection in the Collection Runner and see it pass.\n\n## Run it\n\n1. [Create a free MailSlurp account](https://app.mailslurp.com/sign-up/?utm_source=postman&utm_medium=collection) and copy your [API key](https://app.mailslurp.com/account/api-keys/?utm_source=postman&utm_medium=collection).\n2. Fork this collection and the **MailSlurp** environment, then paste the key into `apiKey`.\n3. Select the collection and press **Run**. The requests run in order and save IDs such as `inboxId` and `emailId` for the next step.\n\nThe inboxes expire after an hour and the last folder deletes them.\n\n## What it shows\n\n- `POST /inboxes/withOptions` creates an inbox with a real address.\n- `POST /inboxes/{inboxId}/confirm` sends an email and returns the sent record.\n- `GET /waitForLatestEmail` holds the request open until the email arrives, so tests never need a sleep.\n- `GET /emails/{emailId}/links` and `/codes` pull links and one-time codes out of the message.\n- Attachments are uploaded once, sent by ID, and downloaded from the received email.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "x-api-key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// MailSlurp collection setup check (runs before every request).",
+          "const apiKey = pm.variables.get('apiKey');",
+          "const usesMailSlurp = (pm.request.url.getHost() || '').indexOf('mailslurp.com') !== -1 || String(pm.request.url.toString()).indexOf('{{baseUrl}}') === 0;",
+          "if (usesMailSlurp && (!apiKey || !apiKey.trim() || apiKey.indexOf('<') !== -1 || apiKey.indexOf('{{') !== -1)) {",
+          "  throw new Error('Set the apiKey variable to your MailSlurp API key first. Create a free key at https://app.mailslurp.com/sign-up/ then paste it into the MailSlurp environment or the collection Variables tab.');",
+          "}",
+          "if (!pm.variables.get('baseUrl')) { pm.collectionVariables.set('baseUrl', 'https://api.mailslurp.com'); }"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code === 401 || pm.response.code === 403) {",
+          "  console.warn('MailSlurp rejected the API key for ' + pm.info.requestName + '. Check the apiKey variable, or create a key at https://app.mailslurp.com/account/api-keys/');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.mailslurp.com",
+      "type": "string"
+    },
+    {
+      "key": "apiKey",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "senderInboxId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "senderAddress",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "inboxId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "emailAddress",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sentEmailId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "emailId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "attachmentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "invoiceEmailId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "receivedAttachmentId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "id": "d0d56f44-9f0c-48d7-a0e2-bf2104fc1d06",
+      "name": "1. Create two inboxes",
+      "description": "MailSlurp inboxes are real email addresses you can send from and receive at. Create as many as your tests need.",
+      "item": [
+        {
+          "id": "1f5d0348-ac7e-4586-a066-3618939bb5d9",
+          "name": "Create a sender inbox",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/withOptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                "withOptions"
+              ]
+            },
+            "description": "Creates an inbox that will send the test email. `expiresIn` removes it after an hour.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman sender\",\n  \"expiresIn\": 3600000,\n  \"tags\": [\n    \"postman-get-started\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Inbox has an email address', function () {",
+                  "  pm.expect(body.emailAddress).to.match(/@/);",
+                  "});",
+                  "pm.collectionVariables.set('senderInboxId', body.id);",
+                  "pm.collectionVariables.set('senderAddress', body.emailAddress);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "ca99e4ae-6d52-4ce5-a484-898a412a6edf",
+          "name": "Create a recipient inbox",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/withOptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                "withOptions"
+              ]
+            },
+            "description": "Creates the inbox that receives the email. Use addresses like this one to sign up test users in your own app.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman recipient\",\n  \"expiresIn\": 3600000,\n  \"tags\": [\n    \"postman-get-started\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Inbox has an email address', function () {",
+                  "  pm.expect(body.emailAddress).to.match(/@/);",
+                  "});",
+                  "pm.collectionVariables.set('inboxId', body.id);",
+                  "pm.collectionVariables.set('emailAddress', body.emailAddress);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d5f0b58a-53b8-4eaa-a252-caa56b3cbcf4",
+      "name": "2. Send an email",
+      "description": "Send from any inbox to any address. This example sends between two MailSlurp inboxes so the test stays self-contained.",
+      "item": [
+        {
+          "id": "1f720ec3-ccaf-4529-aaa6-cad47fd44669",
+          "name": "Send an email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/:inboxId/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                ":inboxId",
+                "confirm"
+              ],
+              "variable": [
+                {
+                  "key": "inboxId",
+                  "value": "{{senderInboxId}}"
+                }
+              ]
+            },
+            "description": "Sends an HTML email from the sender inbox to the recipient inbox and returns the sent email. The body includes a link and a six-digit code to extract later.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"{{emailAddress}}\"\n  ],\n  \"subject\": \"Welcome to Example, please verify your email\",\n  \"body\": \"<p>Hi Sam,</p><p>Your verification code is <strong>482913</strong>.</p><p><a href=\\\"https://example.com/verify?token=abc123\\\">Verify your email</a></p>\",\n  \"isHTML\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Sent to the recipient inbox', function () {",
+                  "  pm.expect(body.to).to.include(pm.collectionVariables.get('emailAddress'));",
+                  "});",
+                  "pm.collectionVariables.set('sentEmailId', body.id);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "82c6ef5b-b507-42aa-ab49-b59b9c8b2b53",
+      "name": "3. Receive and read it",
+      "description": "Wait for the message, then read it in whatever form your test needs.",
+      "item": [
+        {
+          "id": "c80b7b89-8d28-43b9-a18a-f0e6ed1f4f84",
+          "name": "Wait for the email to arrive",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/waitForLatestEmail?inboxId={{inboxId}}&timeout=60000&unreadOnly=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "waitForLatestEmail"
+              ],
+              "query": [
+                {
+                  "key": "inboxId",
+                  "value": "{{inboxId}}"
+                },
+                {
+                  "key": "timeout",
+                  "value": "60000",
+                  "description": "Maximum time to wait in milliseconds"
+                },
+                {
+                  "key": "unreadOnly",
+                  "value": "true",
+                  "description": "Only return an email that has not been read yet"
+                }
+              ]
+            },
+            "description": "Returns the newest unread email in the inbox, waiting up to 60 seconds for one to arrive. Use wait endpoints in tests instead of fixed delays."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Subject matches the email that was sent', function () {",
+                  "  pm.expect(body.subject).to.include('verify your email');",
+                  "});",
+                  "pm.test('Sent from the sender inbox', function () {",
+                  "  pm.expect(body.from).to.eql(pm.collectionVariables.get('senderAddress'));",
+                  "});",
+                  "pm.collectionVariables.set('emailId', body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "42cc9688-1f24-46ea-af8a-f2f66c08a816",
+          "name": "Read the full email",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/emails/:emailId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "emails",
+                ":emailId"
+              ],
+              "variable": [
+                {
+                  "key": "emailId",
+                  "value": "{{emailId}}"
+                }
+              ]
+            },
+            "description": "Fetches the stored email with headers, body, recipients and attachment IDs."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Body contains the greeting', function () {",
+                  "  pm.expect(body.body).to.include('Hi Sam');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "3a5786d7-9168-4d35-aeb1-a243ae91cc02",
+          "name": "Extract the links",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/emails/:emailId/links",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "emails",
+                ":emailId",
+                "links"
+              ],
+              "variable": [
+                {
+                  "key": "emailId",
+                  "value": "{{emailId}}"
+                }
+              ]
+            },
+            "description": "Returns every link in the HTML body. Follow the verification link in your app test."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Found the verification link', function () {",
+                  "  pm.expect(body.links).to.include('https://example.com/verify?token=abc123');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "fb4ca7b3-c2a8-4957-a229-f40c224fa13d",
+          "name": "Extract the verification code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/emails/:emailId/codes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "emails",
+                ":emailId",
+                "codes"
+              ],
+              "variable": [
+                {
+                  "key": "emailId",
+                  "value": "{{emailId}}"
+                }
+              ]
+            },
+            "description": "Finds one-time codes in the email. `AUTO` uses pattern matching first and falls back to AI when needed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"method\": \"AUTO\",\n  \"minLength\": 4,\n  \"maxLength\": 8\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Code is 482913', function () {",
+                  "  pm.expect(body.found).to.eql(true);",
+                  "  pm.expect(body.code).to.eql('482913');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "d07a8826-b23b-4273-a35c-5fc1ca763017",
+          "name": "List emails in the inbox",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/:inboxId/emails?sort=DESC&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                ":inboxId",
+                "emails"
+              ],
+              "query": [
+                {
+                  "key": "sort",
+                  "value": "DESC"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "inboxId",
+                  "value": "{{inboxId}}"
+                }
+              ]
+            },
+            "description": "Lists email previews in the recipient inbox, newest first."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Inbox holds one email', function () { pm.expect(body.length).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2ae6e398-3cb6-4fa7-a46d-e72689cd4b68",
+      "name": "4. Attachments and replies",
+      "description": "Upload a file once and attach it by ID, then download it from the received email.",
+      "item": [
+        {
+          "id": "a17fb855-4bcf-447a-a0b7-0e0483e3e631",
+          "name": "Upload an attachment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/attachments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "attachments"
+              ]
+            },
+            "description": "Uploads a file as base64 and returns an attachment ID to send with any email.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"base64Contents\": \"SGVsbG8gZnJvbSBQb3N0bWFuIQ==\",\n  \"contentType\": \"text/plain\",\n  \"filename\": \"hello.txt\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200,201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Returned an attachment ID', function () { pm.expect(body[0]).to.be.a('string'); });",
+                  "pm.collectionVariables.set('attachmentId', body[0]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "aad214a0-4bcd-46cb-a743-89f539173dcf",
+          "name": "Send an email with the attachment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/:inboxId/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                ":inboxId",
+                "confirm"
+              ],
+              "variable": [
+                {
+                  "key": "inboxId",
+                  "value": "{{senderInboxId}}"
+                }
+              ]
+            },
+            "description": "Sends a second email with the uploaded file attached.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"{{emailAddress}}\"\n  ],\n  \"subject\": \"Your invoice\",\n  \"body\": \"Invoice attached.\",\n  \"attachments\": [\n    \"{{attachmentId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([201]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "d2f476ae-0413-4ef2-a6cb-64c1156acaa2",
+          "name": "Wait for the email with an attachment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/waitForMatchingFirstEmail?inboxId={{inboxId}}&timeout=60000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "waitForMatchingFirstEmail"
+              ],
+              "query": [
+                {
+                  "key": "inboxId",
+                  "value": "{{inboxId}}"
+                },
+                {
+                  "key": "timeout",
+                  "value": "60000"
+                }
+              ]
+            },
+            "description": "Waits for the first email whose subject contains `invoice` and that has attachments.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"matches\": [\n    {\n      \"field\": \"SUBJECT\",\n      \"should\": \"CONTAIN\",\n      \"value\": \"invoice\"\n    }\n  ],\n  \"conditions\": [\n    {\n      \"condition\": \"HAS_ATTACHMENTS\",\n      \"value\": \"TRUE\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Has one attachment', function () { pm.expect(body.attachments.length).to.eql(1); });",
+                  "pm.collectionVariables.set('invoiceEmailId', body.id);",
+                  "pm.collectionVariables.set('receivedAttachmentId', body.attachments[0]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "6c6b9ddc-9e40-416e-aab4-a6d4ea616914",
+          "name": "Get the attachment metadata",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/emails/:emailId/attachments/:attachmentId/metadata",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "emails",
+                ":emailId",
+                "attachments",
+                ":attachmentId",
+                "metadata"
+              ],
+              "variable": [
+                {
+                  "key": "emailId",
+                  "value": "{{invoiceEmailId}}"
+                },
+                {
+                  "key": "attachmentId",
+                  "value": "{{receivedAttachmentId}}"
+                }
+              ]
+            },
+            "description": "Returns the file name, type and size of a received attachment."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('File name is hello.txt', function () { pm.expect(body.name).to.eql('hello.txt'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "d9714510-e979-4aa3-ae6c-dc61c93adfe2",
+          "name": "Download the attachment",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/octet-stream"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/emails/:emailId/attachments/:attachmentId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "emails",
+                ":emailId",
+                "attachments",
+                ":attachmentId"
+              ],
+              "variable": [
+                {
+                  "key": "emailId",
+                  "value": "{{invoiceEmailId}}"
+                },
+                {
+                  "key": "attachmentId",
+                  "value": "{{receivedAttachmentId}}"
+                }
+              ]
+            },
+            "description": "Downloads the attachment bytes."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "pm.test('Contents match the upload', function () { pm.expect(pm.response.text()).to.eql('Hello from Postman!'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "12efa675-24fe-4791-a0dd-0a68b4f0e292",
+          "name": "Reply to the email",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/emails/:emailId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "emails",
+                ":emailId"
+              ],
+              "variable": [
+                {
+                  "key": "emailId",
+                  "value": "{{emailId}}"
+                }
+              ]
+            },
+            "description": "Replies to the first email from the recipient inbox, keeping the thread headers.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Thanks, verified!\",\n  \"isHTML\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "91c46267-93ee-4b41-a36d-0081cbf85ae8",
+          "name": "Wait for the reply in the sender inbox",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/waitForLatestEmail?inboxId={{senderInboxId}}&timeout=60000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "waitForLatestEmail"
+              ],
+              "query": [
+                {
+                  "key": "inboxId",
+                  "value": "{{senderInboxId}}"
+                },
+                {
+                  "key": "timeout",
+                  "value": "60000"
+                }
+              ]
+            },
+            "description": "The reply arrives in the sender inbox."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Reply text arrived in the sender inbox', function () { pm.expect(body.body).to.include('Thanks, verified!'); });",
+                  "pm.test('Reply came from the recipient inbox', function () { pm.expect(body.from).to.eql(pm.collectionVariables.get('emailAddress')); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a0811c2b-1756-4225-aa2c-8c45af68f2e9",
+      "name": "5. Clean up",
+      "description": "Inboxes expire on their own, but deleting them keeps the account tidy.",
+      "item": [
+        {
+          "id": "c3ab6192-18c1-4480-a790-21738f051cd6",
+          "name": "Delete the recipient inbox",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/:inboxId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                ":inboxId"
+              ],
+              "variable": [
+                {
+                  "key": "inboxId",
+                  "value": "{{inboxId}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 204', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([204]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "1ae3efca-d79e-449e-acab-e2cc17adc54d",
+          "name": "Delete the sender inbox",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/:inboxId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                ":inboxId"
+              ],
+              "variable": [
+                {
+                  "key": "inboxId",
+                  "value": "{{senderInboxId}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 204', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([204]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1657 @@
+{
+  "info": {
+    "name": "MailSlurp: OTP and 2FA testing, email, SMS and authenticator codes",
+    "description": "![OTP and 2FA testing with MailSlurp](https://raw.githubusercontent.com/mailslurp/api-specs/main/tools/postman/assets/banner-otp.png)\n\nTest sign-up confirmation, password reset, SMS verification and authenticator (TOTP) codes end to end. The collection signs up a real user in a demo app with a MailSlurp email address, waits for the confirmation email, extracts the code and confirms the account, then resets the password the same way.\n\n## Run it\n\n1. [Create a free MailSlurp account](https://app.mailslurp.com/sign-up/?utm_source=postman&utm_medium=collection) and copy your [API key](https://app.mailslurp.com/account/api-keys/?utm_source=postman&utm_medium=collection).\n2. Fork this collection and the **MailSlurp** environment, then paste the key into `apiKey`.\n3. Run the collection. The **SMS sign-up** folder runs only when your account has a US phone number.\n\n## How the demo app works\n\nThe sign-up, sign-in and reset requests call two public MailSlurp playground apps built on Amazon Cognito. Cognito proves passwords with SRP, so the collection's pre-request script does that math for the two sign-in requests. Your own app's login is probably one plain POST: replace the Cognito requests with your endpoints and keep the MailSlurp steps as they are.\n\n## The MailSlurp steps\n\n- `POST /inboxes/withOptions` creates a real address to sign up with.\n- `GET /waitForLatestEmail` with `since` waits for the email sent after a given time, so a reset email is never confused with the sign-up email.\n- `POST /emails/{emailId}/codes` and `POST /sms/{smsId}/codes` return the one-time code.\n- `POST /mfa/totp/device/base32SecretKey` and `GET /mfa/totp/device/{id}/code` act as an authenticator app for 2FA tests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "x-api-key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// MailSlurp collection setup check (runs before every request).",
+          "const apiKey = pm.variables.get('apiKey');",
+          "const usesMailSlurp = (pm.request.url.getHost() || '').indexOf('mailslurp.com') !== -1 || String(pm.request.url.toString()).indexOf('{{baseUrl}}') === 0;",
+          "if (usesMailSlurp && (!apiKey || !apiKey.trim() || apiKey.indexOf('<') !== -1 || apiKey.indexOf('{{') !== -1)) {",
+          "  throw new Error('Set the apiKey variable to your MailSlurp API key first. Create a free key at https://app.mailslurp.com/sign-up/ then paste it into the MailSlurp environment or the collection Variables tab.');",
+          "}",
+          "if (!pm.variables.get('baseUrl')) { pm.collectionVariables.set('baseUrl', 'https://api.mailslurp.com'); }",
+          "",
+          "// Sign-in helper for the two playground apps. They use Amazon Cognito, whose sign-in proves the",
+          "// password with SRP (Secure Remote Password) instead of sending it, so the two sign-in requests",
+          "// need some math first. Your own app's login is probably one plain POST: delete this script then.",
+          "const target = pm.request.headers.get(\"X-Amz-Target\") || \"\";",
+          "if (target.endsWith(\".InitiateAuth\") || target.endsWith(\".RespondToAuthChallenge\")) {",
+          "  const cryptoJs = require(\"crypto-js\");",
+          "  const vars = pm.collectionVariables;",
+          "  const N = BigInt(\"0xFFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7EDEE386BFB5A899FA5AE9F24117C4B1FE649286651ECE45B3DC2007CB8A163BF0598DA48361C55D39A69163FA8FD24CF5F83655D23DCA3AD961C62F356208552BB9ED529077096966D670C354E4ABC9804F1746C08CA18217C32905E462E36CE3BE39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF6955817183995497CEA956AE515D2261898FA051015728E5A8AAAC42DAD33170D04507A33A85521ABDF1CBA64ECFB850458DBEF0A8AEA71575D060C7DB3970F85A6E1E4C7ABF5AE8CDB0933D71E8C94E04A25619DCEE3D2261AD2EE6BF12FFA06D98A0864D87602733EC86A64521F2B18177B200CBBE117577A615D6C770988C0BAD946E208E24FA074E5AB3143DB5BFCE0FD108E4B82D120A93AD2CAFFFFFFFFFFFFFFFF\");",
+          "  const g = 2n;",
+          "  const padHex = (n) => {",
+          "    let h = n.toString(16);",
+          "    if (h.length % 2) h = \"0\" + h;",
+          "    else if (\"89abcdef\".includes(h[0])) h = \"00\" + h;",
+          "    return h;",
+          "  };",
+          "  const hashHex = (hex) => cryptoJs.SHA256(cryptoJs.enc.Hex.parse(hex)).toString();",
+          "  const modPow = (base, exp, mod) => {",
+          "    let result = 1n;",
+          "    base %= mod;",
+          "    while (exp > 0n) {",
+          "      if (exp & 1n) result = (result * base) % mod;",
+          "      base = (base * base) % mod;",
+          "      exp >>= 1n;",
+          "    }",
+          "    return result;",
+          "  };",
+          "",
+          "  if (target.endsWith(\".InitiateAuth\")) {",
+          "    const a = BigInt(\"0x\" + cryptoJs.lib.WordArray.random(128).toString());",
+          "    vars.set(\"srpSmallA\", a.toString(16));",
+          "    vars.set(\"srpA\", modPow(g, a, N).toString(16));",
+          "  } else {",
+          "    const body = JSON.parse(pm.variables.replaceIn(pm.request.body.raw));",
+          "    const poolId = body.ClientId === vars.get(\"smsClientId\") ? vars.get(\"smsPoolId\") : vars.get(\"emailPoolId\");",
+          "    const poolName = poolId.split(\"_\")[1];",
+          "    const userId = vars.get(\"srpUserId\");",
+          "    const a = BigInt(\"0x\" + vars.get(\"srpSmallA\"));",
+          "    const A = modPow(g, a, N);",
+          "    const B = BigInt(\"0x\" + vars.get(\"srpB\"));",
+          "    const salt = BigInt(\"0x\" + vars.get(\"srpSalt\"));",
+          "    const k = BigInt(\"0x\" + hashHex(padHex(N) + padHex(g)));",
+          "    const u = BigInt(\"0x\" + hashHex(padHex(A) + padHex(B)));",
+          "    const userHash = cryptoJs.SHA256(poolName + userId + \":\" + vars.get(\"signInPassword\")).toString();",
+          "    const x = BigInt(\"0x\" + hashHex(padHex(salt) + userHash));",
+          "    const base = (((B - k * modPow(g, x, N)) % N) + N) % N;",
+          "    const S = modPow(base, a + u * x, N);",
+          "    const prk = cryptoJs.HmacSHA256(cryptoJs.enc.Hex.parse(padHex(S)), cryptoJs.enc.Hex.parse(padHex(u)));",
+          "    const info = cryptoJs.enc.Utf8.parse(\"Caldera Derived Key\").concat(cryptoJs.enc.Hex.parse(\"01\"));",
+          "    const key = cryptoJs.lib.WordArray.create(cryptoJs.HmacSHA256(info, prk).words.slice(0, 4), 16);",
+          "    const d = new Date();",
+          "    const two = (n) => String(n).padStart(2, \"0\");",
+          "    const timestamp = [\"Sun\", \"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\", \"Sat\"][d.getUTCDay()] + \" \" +",
+          "      [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", \"Nov\", \"Dec\"][d.getUTCMonth()] + \" \" +",
+          "      d.getUTCDate() + \" \" + two(d.getUTCHours()) + \":\" + two(d.getUTCMinutes()) + \":\" + two(d.getUTCSeconds()) +",
+          "      \" UTC \" + d.getUTCFullYear();",
+          "    const message = cryptoJs.enc.Utf8.parse(poolName)",
+          "      .concat(cryptoJs.enc.Utf8.parse(userId))",
+          "      .concat(cryptoJs.enc.Base64.parse(vars.get(\"srpSecretBlock\")))",
+          "      .concat(cryptoJs.enc.Utf8.parse(timestamp));",
+          "    vars.set(\"srpTimestamp\", timestamp);",
+          "    vars.set(\"srpSignature\", cryptoJs.HmacSHA256(message, key).toString(cryptoJs.enc.Base64));",
+          "  }",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code === 401 || pm.response.code === 403) {",
+          "  console.warn('MailSlurp rejected the API key for ' + pm.info.requestName + '. Check the apiKey variable, or create a key at https://app.mailslurp.com/account/api-keys/');",
+          "}",
+          "",
+          "// Keep the SRP challenge from a Cognito InitiateAuth response for the next sign-in request.",
+          "const target = pm.request.headers.get(\"X-Amz-Target\") || \"\";",
+          "if (target.endsWith(\".InitiateAuth\") && pm.response.code === 200) {",
+          "  const challenge = pm.response.json().ChallengeParameters;",
+          "  pm.collectionVariables.set(\"srpB\", challenge.SRP_B);",
+          "  pm.collectionVariables.set(\"srpSalt\", challenge.SALT);",
+          "  pm.collectionVariables.set(\"srpSecretBlock\", challenge.SECRET_BLOCK);",
+          "  pm.collectionVariables.set(\"srpUserId\", challenge.USER_ID_FOR_SRP);",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.mailslurp.com",
+      "type": "string"
+    },
+    {
+      "key": "apiKey",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "cognitoUrl",
+      "value": "https://cognito-idp.us-west-2.amazonaws.com"
+    },
+    {
+      "key": "emailPoolId",
+      "value": "us-west-2_FI96DSSak"
+    },
+    {
+      "key": "emailClientId",
+      "value": "2bt28jddbpf3gfc91q4pg9824o"
+    },
+    {
+      "key": "smsPoolId",
+      "value": "us-west-2_0m1VwBjXs"
+    },
+    {
+      "key": "smsClientId",
+      "value": "4sajgpeh9gm1c1c7k7jjgdkq87"
+    },
+    {
+      "key": "expectedSubject",
+      "value": "Please confirm your email address"
+    },
+    {
+      "key": "totpSecret",
+      "value": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    }
+  ],
+  "item": [
+    {
+      "name": "Email sign-up and password reset",
+      "description": "Signs up to https://playground.mailslurp.com with a new MailSlurp inbox, confirms the account with the emailed code, signs in, resets the password with a second emailed code and cleans up.",
+      "item": [
+        {
+          "name": "Create inbox",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/withOptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                "withOptions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expiresIn\": 600000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "[\"inboxId\", \"emailAddress\", \"emailId\", \"code\", \"resetCode\", \"accessToken\"].forEach((name) =>",
+                  "  pm.collectionVariables.unset(name),",
+                  ");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"created a private test inbox\", () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const inbox = pm.response.json();",
+                  "  pm.expect(inbox.id).to.be.a(\"string\").and.not.empty;",
+                  "  pm.expect(inbox.emailAddress).to.include(\"@\");",
+                  "  pm.collectionVariables.set(\"inboxId\", inbox.id);",
+                  "  pm.collectionVariables.set(\"emailAddress\", inbox.emailAddress);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "323cde5b-1a12-4925-acb9-1791d547fbf9"
+        },
+        {
+          "name": "Sign up with the inbox address",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.SignUp"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ClientId\": \"{{emailClientId}}\",\n  \"Username\": \"{{emailAddress}}\",\n  \"Password\": \"{{password}}\",\n  \"UserAttributes\": [\n    {\n      \"Name\": \"email\",\n      \"Value\": \"{{emailAddress}}\"\n    }\n  ]\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A new password for each run, and the time the sign-up email was requested.",
+                  "const cryptoJs = require(\"crypto-js\");",
+                  "pm.collectionVariables.set(\"password\", \"Pm-\" + cryptoJs.lib.WordArray.random(9).toString() + \"-aZ7\");",
+                  "pm.collectionVariables.set(\"sendStartedAt\", new Date().toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"sign-up accepted and a code emailed\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const result = pm.response.json();",
+                  "  pm.expect(result.UserConfirmed).to.eql(false);",
+                  "  pm.expect(result.CodeDeliveryDetails.DeliveryMedium).to.eql(\"EMAIL\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "ede15cf7-f01e-4b1b-a134-80d579197e4a"
+        },
+        {
+          "name": "Wait for the confirmation email",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/waitForLatestEmail?inboxId={{inboxId}}&since={{sendStartedAt}}&timeout=60000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "waitForLatestEmail"
+              ],
+              "query": [
+                {
+                  "key": "inboxId",
+                  "value": "{{inboxId}}"
+                },
+                {
+                  "key": "since",
+                  "value": "{{sendStartedAt}}"
+                },
+                {
+                  "key": "timeout",
+                  "value": "60000"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"received the confirmation email\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const email = pm.response.json();",
+                  "  pm.expect(email.to).to.include(pm.collectionVariables.get(\"emailAddress\"));",
+                  "  pm.expect(email.subject).to.include(pm.collectionVariables.get(\"expectedSubject\"));",
+                  "  pm.collectionVariables.set(\"emailId\", email.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "e28dcde4-2021-45a6-af8a-0fa4fb70708c"
+        },
+        {
+          "name": "Get the OTP with the codes endpoint",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/emails/{{emailId}}/codes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "emails",
+                "{{emailId}}",
+                "codes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"method\": \"PATTERN\",\n  \"allowFallback\": false,\n  \"minLength\": 6,\n  \"maxLength\": 6,\n  \"maxCandidates\": 5\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"extracted one six-digit confirmation code\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const result = pm.response.json();",
+                  "  pm.expect(result.found).to.eql(true);",
+                  "  pm.expect(result.code).to.be.a(\"string\").and.match(/^[0-9]{6}$/);",
+                  "  const candidates = [...new Set(result.candidates.map((item) => item.code))];",
+                  "  pm.expect(candidates).to.eql([result.code]);",
+                  "  pm.collectionVariables.set(\"code\", result.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "07897d9f-bd1e-4e42-af76-cc3bcbc53502"
+        },
+        {
+          "name": "Confirm sign-up with the code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.ConfirmSignUp"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ClientId\": \"{{emailClientId}}\",\n  \"Username\": \"{{emailAddress}}\",\n  \"ConfirmationCode\": \"{{code}}\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"account confirmed\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "8609564c-8380-4150-ae58-9876ecfe7485"
+        },
+        {
+          "name": "Start sign-in",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.InitiateAuth"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"AuthFlow\": \"USER_SRP_AUTH\",\n  \"ClientId\": \"{{emailClientId}}\",\n  \"AuthParameters\": {\n    \"USERNAME\": \"{{emailAddress}}\",\n    \"SRP_A\": \"{{srpA}}\"\n  }\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"signInPassword\", pm.collectionVariables.get(\"password\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cognito returned a password challenge\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().ChallengeName).to.eql(\"PASSWORD_VERIFIER\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "0d352b72-5e1d-4a80-ab7a-f9f5819d0f9f"
+        },
+        {
+          "name": "Finish sign-in",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.RespondToAuthChallenge"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ChallengeName\": \"PASSWORD_VERIFIER\",\n  \"ClientId\": \"{{emailClientId}}\",\n  \"ChallengeResponses\": {\n    \"USERNAME\": \"{{srpUserId}}\",\n    \"PASSWORD_CLAIM_SECRET_BLOCK\": \"{{srpSecretBlock}}\",\n    \"TIMESTAMP\": \"{{srpTimestamp}}\",\n    \"PASSWORD_CLAIM_SIGNATURE\": \"{{srpSignature}}\"\n  }\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"signed in and received an access token\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const tokens = pm.response.json().AuthenticationResult;",
+                  "  pm.expect(tokens.AccessToken).to.be.a(\"string\").and.not.empty;",
+                  "  pm.collectionVariables.set(\"accessToken\", tokens.AccessToken);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "89aad24f-3821-4317-ab35-7ba087517d2c"
+        },
+        {
+          "name": "Check the signed-in account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.GetUser"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"AccessToken\": \"{{accessToken}}\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"session belongs to the verified address\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const attributes = Object.fromEntries(pm.response.json().UserAttributes.map((a) => [a.Name, a.Value]));",
+                  "  pm.expect(attributes.email).to.eql(pm.collectionVariables.get(\"emailAddress\"));",
+                  "  pm.expect(attributes.email_verified).to.eql(\"true\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "66d95a05-32e2-446a-ad65-b3b5e4259ca7"
+        },
+        {
+          "name": "Request a password reset",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.ForgotPassword"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ClientId\": \"{{emailClientId}}\",\n  \"Username\": \"{{emailAddress}}\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"resetStartedAt\", new Date().toISOString());",
+                  "const cryptoJs = require(\"crypto-js\");",
+                  "pm.collectionVariables.set(\"newPassword\", \"Pm-\" + cryptoJs.lib.WordArray.random(9).toString() + \"-bY8\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"reset code sent by email\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().CodeDeliveryDetails.DeliveryMedium).to.eql(\"EMAIL\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "4bcce96b-c4b9-4b7f-a3f5-d9ef02ea9670"
+        },
+        {
+          "name": "Wait for the reset email",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/waitForLatestEmail?inboxId={{inboxId}}&since={{resetStartedAt}}&timeout=60000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "waitForLatestEmail"
+              ],
+              "query": [
+                {
+                  "key": "inboxId",
+                  "value": "{{inboxId}}"
+                },
+                {
+                  "key": "since",
+                  "value": "{{resetStartedAt}}"
+                },
+                {
+                  "key": "timeout",
+                  "value": "60000"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"received a new email for the reset\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const email = pm.response.json();",
+                  "  pm.expect(email.id).to.not.eql(pm.collectionVariables.get(\"emailId\"));",
+                  "  pm.collectionVariables.set(\"resetEmailId\", email.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "582187db-2d26-420b-a9f0-fdcdf9686ace"
+        },
+        {
+          "name": "Get the reset code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/emails/{{resetEmailId}}/codes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "emails",
+                "{{resetEmailId}}",
+                "codes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"method\": \"PATTERN\",\n  \"allowFallback\": false,\n  \"minLength\": 6,\n  \"maxLength\": 6,\n  \"maxCandidates\": 5\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"extracted one six-digit reset code\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const result = pm.response.json();",
+                  "  pm.expect(result.found).to.eql(true);",
+                  "  pm.expect(result.code).to.be.a(\"string\").and.match(/^[0-9]{6}$/);",
+                  "  const candidates = [...new Set(result.candidates.map((item) => item.code))];",
+                  "  pm.expect(candidates).to.eql([result.code]);",
+                  "  pm.collectionVariables.set(\"resetCode\", result.code);",
+                  "});",
+                  "",
+                  "pm.test(\"reset code differs from the sign-up code\", () => {",
+                  "  pm.expect(pm.collectionVariables.get(\"resetCode\")).to.not.eql(pm.collectionVariables.get(\"code\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "4eb83bd5-383b-4ad5-ae7e-e503fd1dcda6"
+        },
+        {
+          "name": "Set a new password with the code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.ConfirmForgotPassword"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ClientId\": \"{{emailClientId}}\",\n  \"Username\": \"{{emailAddress}}\",\n  \"ConfirmationCode\": \"{{resetCode}}\",\n  \"Password\": \"{{newPassword}}\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"new password accepted\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "06899f6c-8de6-4a7d-a99e-d9a830bd1398"
+        },
+        {
+          "name": "Start sign-in with the old password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.InitiateAuth"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"AuthFlow\": \"USER_SRP_AUTH\",\n  \"ClientId\": \"{{emailClientId}}\",\n  \"AuthParameters\": {\n    \"USERNAME\": \"{{emailAddress}}\",\n    \"SRP_A\": \"{{srpA}}\"\n  }\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"signInPassword\", pm.collectionVariables.get(\"password\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cognito returned a password challenge\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().ChallengeName).to.eql(\"PASSWORD_VERIFIER\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "889ee074-f532-4240-acf0-74880181125d"
+        },
+        {
+          "name": "Old password is rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.RespondToAuthChallenge"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ChallengeName\": \"PASSWORD_VERIFIER\",\n  \"ClientId\": \"{{emailClientId}}\",\n  \"ChallengeResponses\": {\n    \"USERNAME\": \"{{srpUserId}}\",\n    \"PASSWORD_CLAIM_SECRET_BLOCK\": \"{{srpSecretBlock}}\",\n    \"TIMESTAMP\": \"{{srpTimestamp}}\",\n    \"PASSWORD_CLAIM_SIGNATURE\": \"{{srpSignature}}\"\n  }\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"old password no longer signs in\", () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().__type).to.eql(\"NotAuthorizedException\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "309456ac-ccae-4bfe-ab7f-ac7e27f7097b"
+        },
+        {
+          "name": "Start sign-in with the new password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.InitiateAuth"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"AuthFlow\": \"USER_SRP_AUTH\",\n  \"ClientId\": \"{{emailClientId}}\",\n  \"AuthParameters\": {\n    \"USERNAME\": \"{{emailAddress}}\",\n    \"SRP_A\": \"{{srpA}}\"\n  }\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"signInPassword\", pm.collectionVariables.get(\"newPassword\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cognito returned a password challenge\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().ChallengeName).to.eql(\"PASSWORD_VERIFIER\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "01fe5828-cabc-4ece-a519-e92ed9baf692"
+        },
+        {
+          "name": "New password signs in",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.RespondToAuthChallenge"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ChallengeName\": \"PASSWORD_VERIFIER\",\n  \"ClientId\": \"{{emailClientId}}\",\n  \"ChallengeResponses\": {\n    \"USERNAME\": \"{{srpUserId}}\",\n    \"PASSWORD_CLAIM_SECRET_BLOCK\": \"{{srpSecretBlock}}\",\n    \"TIMESTAMP\": \"{{srpTimestamp}}\",\n    \"PASSWORD_CLAIM_SIGNATURE\": \"{{srpSignature}}\"\n  }\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"signed in and received an access token\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const tokens = pm.response.json().AuthenticationResult;",
+                  "  pm.expect(tokens.AccessToken).to.be.a(\"string\").and.not.empty;",
+                  "  pm.collectionVariables.set(\"accessToken\", tokens.AccessToken);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "1de098b3-bfb1-40d8-ab3c-6d6c0157eee8"
+        },
+        {
+          "name": "Delete the playground user",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.DeleteUser"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"AccessToken\": \"{{accessToken}}\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"playground user deleted\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "90c88216-da6a-409d-a3ed-cd3c273f621e"
+        },
+        {
+          "name": "Delete the inbox",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/{{inboxId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                "{{inboxId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"inbox deleted\", () => {",
+                  "  pm.response.to.have.status(204);",
+                  "});",
+                  "[\"code\", \"resetCode\", \"accessToken\", \"password\", \"newPassword\", \"signInPassword\", \"srpSmallA\"].forEach((name) =>",
+                  "  pm.collectionVariables.unset(name),",
+                  ");"
+                ]
+              }
+            }
+          ],
+          "id": "65928ca9-be93-4b18-a434-a621b4537597"
+        }
+      ],
+      "id": "e71b2d57-fc1e-4f51-a8d0-f8516905cc22"
+    },
+    {
+      "name": "TOTP authenticator",
+      "description": "Creates a virtual authenticator from a base32 secret, checks its codes against RFC 6238 and a local calculation, then deletes it.",
+      "item": [
+        {
+          "name": "Create a TOTP device from a base32 secret",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mfa/totp/device/base32SecretKey",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mfa",
+                "totp",
+                "device",
+                "base32SecretKey"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"base32SecretKey\": \"{{totpSecret}}\",\n  \"name\": \"postman-newman-otp\",\n  \"issuer\": \"Postman example\",\n  \"username\": \"{{totpUsername}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"totpUsername\", \"user-\" + Date.now() + \"@example.com\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"created a TOTP device\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const device = pm.response.json();",
+                  "  pm.expect(device.id).to.be.a(\"string\").and.not.empty;",
+                  "  pm.collectionVariables.set(\"totpDeviceId\", device.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "559280f1-cda2-4da5-a024-ed60f9130f7d"
+        },
+        {
+          "name": "Get the code at an RFC 6238 test time",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/mfa/totp/device/{{totpDeviceId}}/code?at=2009-02-13T23:31:30Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mfa",
+                "totp",
+                "device",
+                "{{totpDeviceId}}",
+                "code"
+              ],
+              "query": [
+                {
+                  "key": "at",
+                  "value": "2009-02-13T23:31:30Z"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// RFC 6238 TOTP (HMAC-SHA1, 30-second steps), computed locally to check the API's answer.",
+                  "const cryptoJs = require(\"crypto-js\");",
+                  "function base32ToHex(secret) {",
+                  "  const alphabet = \"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567\";",
+                  "  const bits = secret.replace(/=+$/, \"\").toUpperCase().split(\"\")",
+                  "    .map((c) => alphabet.indexOf(c).toString(2).padStart(5, \"0\")).join(\"\");",
+                  "  return bits.match(/.{8}/g).map((b) => parseInt(b, 2).toString(16).padStart(2, \"0\")).join(\"\");",
+                  "}",
+                  "function totp(secret, epochSeconds, digits = 6) {",
+                  "  const counter = Math.floor(epochSeconds / 30).toString(16).padStart(16, \"0\");",
+                  "  const hmac = cryptoJs.HmacSHA1(cryptoJs.enc.Hex.parse(counter), cryptoJs.enc.Hex.parse(base32ToHex(secret))).toString();",
+                  "  const offset = parseInt(hmac.slice(-1), 16);",
+                  "  const binary = parseInt(hmac.substr(offset * 2, 8), 16) & 0x7fffffff;",
+                  "  return String(binary % 10 ** digits).padStart(digits, \"0\");",
+                  "}",
+                  "",
+                  "pm.test(\"matches the RFC 6238 test vector, leading zeros kept\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const { code } = pm.response.json();",
+                  "  pm.expect(code).to.eql(\"005924\");",
+                  "  pm.expect(code).to.eql(totp(pm.collectionVariables.get(\"totpSecret\"), Date.parse(\"2009-02-13T23:31:30Z\") / 1000));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "c93f97bb-12fb-473c-afb6-c2af35d5c999"
+        },
+        {
+          "name": "Get the current code",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/mfa/totp/device/{{totpDeviceId}}/code",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mfa",
+                "totp",
+                "device",
+                "{{totpDeviceId}}",
+                "code"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// RFC 6238 TOTP (HMAC-SHA1, 30-second steps), computed locally to check the API's answer.",
+                  "const cryptoJs = require(\"crypto-js\");",
+                  "function base32ToHex(secret) {",
+                  "  const alphabet = \"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567\";",
+                  "  const bits = secret.replace(/=+$/, \"\").toUpperCase().split(\"\")",
+                  "    .map((c) => alphabet.indexOf(c).toString(2).padStart(5, \"0\")).join(\"\");",
+                  "  return bits.match(/.{8}/g).map((b) => parseInt(b, 2).toString(16).padStart(2, \"0\")).join(\"\");",
+                  "}",
+                  "function totp(secret, epochSeconds, digits = 6) {",
+                  "  const counter = Math.floor(epochSeconds / 30).toString(16).padStart(16, \"0\");",
+                  "  const hmac = cryptoJs.HmacSHA1(cryptoJs.enc.Hex.parse(counter), cryptoJs.enc.Hex.parse(base32ToHex(secret))).toString();",
+                  "  const offset = parseInt(hmac.slice(-1), 16);",
+                  "  const binary = parseInt(hmac.substr(offset * 2, 8), 16) & 0x7fffffff;",
+                  "  return String(binary % 10 ** digits).padStart(digits, \"0\");",
+                  "}",
+                  "",
+                  "pm.test(\"matches a locally computed code for the same 30-second step\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const { code, expiresAt } = pm.response.json();",
+                  "  pm.expect(code).to.match(/^[0-9]{6}$/);",
+                  "  const stepStart = Date.parse(expiresAt) / 1000 - 30;",
+                  "  pm.expect(code).to.eql(totp(pm.collectionVariables.get(\"totpSecret\"), stepStart));",
+                  "  pm.collectionVariables.set(\"totpCode\", code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "71656e3f-5e8f-4bc1-a07d-319b967da0f2"
+        },
+        {
+          "name": "Delete the TOTP device",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/mfa/totp/device/{{totpDeviceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mfa",
+                "totp",
+                "device",
+                "{{totpDeviceId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"TOTP device deleted\", () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "7ca7227c-ecc5-4972-a1f7-84da89b02c0b"
+        }
+      ],
+      "id": "e808347d-6619-4490-abaf-7826286a8710"
+    },
+    {
+      "name": "SMS sign-up",
+      "description": "Optional and not part of npm test. Signs up to https://playground-sms.mailslurp.com with a MailSlurp phone number, reads the texted code, confirms, signs in and deletes the playground user. Needs a phone number in your MailSlurp account and sends one real SMS.",
+      "item": [
+        {
+          "name": "Find a US phone number",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/phone/numbers?phoneCountry=US&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "phone",
+                "numbers"
+              ],
+              "query": [
+                {
+                  "key": "phoneCountry",
+                  "value": "US"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.response.to.have.status(200); });",
+                  "const numbers = pm.response.json().content || [];",
+                  "const pinned = pm.environment.get('phoneId');",
+                  "const phone = pinned ? numbers.find(function (n) { return n.id === pinned; }) : numbers[0];",
+                  "if (!phone) {",
+                  "  console.log('No US phone number in this account, so the SMS folder is skipped. Add a number in the MailSlurp dashboard to run it.');",
+                  "  (pm.execution && pm.execution.setNextRequest ? pm.execution.setNextRequest(null) : postman.setNextRequest(null));",
+                  "} else {",
+                  "  pm.collectionVariables.set('phoneId', phone.id);",
+                  "  pm.collectionVariables.set('phoneNumber', phone.phoneNumber);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "id": "c8a39031-5dca-4182-a181-da067440d32a"
+        },
+        {
+          "name": "Sign up with the phone number",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.SignUp"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ClientId\": \"{{smsClientId}}\",\n  \"Username\": \"{{phoneNumber}}\",\n  \"Password\": \"{{smsPassword}}\",\n  \"UserAttributes\": [\n    {\n      \"Name\": \"phone_number\",\n      \"Value\": \"{{phoneNumber}}\"\n    }\n  ]\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cryptoJs = require(\"crypto-js\");",
+                  "pm.collectionVariables.set(\"smsPassword\", \"Pm-\" + cryptoJs.lib.WordArray.random(9).toString() + \"-cX9\");",
+                  "pm.collectionVariables.set(\"smsStartedAt\", new Date().toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"sign-up accepted and a code texted\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().CodeDeliveryDetails.DeliveryMedium).to.eql(\"SMS\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "8226b4a3-a41b-429d-a27c-5b20ab9253cb"
+        },
+        {
+          "name": "Wait for the text message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/waitForLatestSms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "waitForLatestSms"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phoneNumberId\": \"{{phoneId}}\",\n  \"since\": \"{{smsStartedAt}}\",\n  \"timeout\": 60000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"received the verification text\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const sms = pm.response.json();",
+                  "  pm.expect(sms.body).to.include(\"verification code\");",
+                  "  pm.collectionVariables.set(\"smsId\", sms.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "a35509b6-2c0f-4b0b-ae70-8379b0d1a1b0"
+        },
+        {
+          "name": "Get the SMS code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sms/{{smsId}}/codes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sms",
+                "{{smsId}}",
+                "codes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"method\": \"PATTERN\",\n  \"allowFallback\": false,\n  \"minLength\": 6,\n  \"maxLength\": 6,\n  \"maxCandidates\": 5\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"extracted one six-digit SMS code\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const result = pm.response.json();",
+                  "  pm.expect(result.found).to.eql(true);",
+                  "  pm.expect(result.code).to.be.a(\"string\").and.match(/^[0-9]{6}$/);",
+                  "  const candidates = [...new Set(result.candidates.map((item) => item.code))];",
+                  "  pm.expect(candidates).to.eql([result.code]);",
+                  "  pm.collectionVariables.set(\"smsCode\", result.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "311f7866-d90c-426f-a29a-fb68d7b1cf48"
+        },
+        {
+          "name": "Confirm sign-up with the SMS code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.ConfirmSignUp"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ClientId\": \"{{smsClientId}}\",\n  \"Username\": \"{{phoneNumber}}\",\n  \"ConfirmationCode\": \"{{smsCode}}\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"account confirmed\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "94434457-a258-4648-a79a-8e8a2a538614"
+        },
+        {
+          "name": "Start sign-in",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.InitiateAuth"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"AuthFlow\": \"USER_SRP_AUTH\",\n  \"ClientId\": \"{{smsClientId}}\",\n  \"AuthParameters\": {\n    \"USERNAME\": \"{{phoneNumber}}\",\n    \"SRP_A\": \"{{srpA}}\"\n  }\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"signInPassword\", pm.collectionVariables.get(\"smsPassword\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cognito returned a password challenge\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().ChallengeName).to.eql(\"PASSWORD_VERIFIER\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "db7b6e1f-9e07-4d47-ad9a-78e2eda4eea8"
+        },
+        {
+          "name": "Finish sign-in",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.RespondToAuthChallenge"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ChallengeName\": \"PASSWORD_VERIFIER\",\n  \"ClientId\": \"{{smsClientId}}\",\n  \"ChallengeResponses\": {\n    \"USERNAME\": \"{{srpUserId}}\",\n    \"PASSWORD_CLAIM_SECRET_BLOCK\": \"{{srpSecretBlock}}\",\n    \"TIMESTAMP\": \"{{srpTimestamp}}\",\n    \"PASSWORD_CLAIM_SIGNATURE\": \"{{srpSignature}}\"\n  }\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"signed in and received an access token\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const tokens = pm.response.json().AuthenticationResult;",
+                  "  pm.expect(tokens.AccessToken).to.be.a(\"string\").and.not.empty;",
+                  "  pm.collectionVariables.set(\"accessToken\", tokens.AccessToken);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "ed7d8c3b-f019-4f8b-ad14-3887ffcc5251"
+        },
+        {
+          "name": "Delete the playground user",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-amz-json-1.1"
+              },
+              {
+                "key": "X-Amz-Target",
+                "value": "AWSCognitoIdentityProviderService.DeleteUser"
+              }
+            ],
+            "url": {
+              "raw": "{{cognitoUrl}}",
+              "host": [
+                "{{cognitoUrl}}"
+              ],
+              "path": []
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"AccessToken\": \"{{accessToken}}\"\n}"
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"playground user deleted, so the number can sign up again\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "[\"smsCode\", \"accessToken\", \"smsPassword\", \"signInPassword\", \"srpSmallA\"].forEach((name) =>",
+                  "  pm.collectionVariables.unset(name),",
+                  ");"
+                ]
+              }
+            }
+          ],
+          "id": "d4a5652e-e062-44bf-ad85-84f00834ece8"
+        }
+      ],
+      "id": "ed790644-d638-4d85-a447-4291570fb895"
+    }
+  ]
+}

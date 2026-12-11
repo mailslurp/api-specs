@@ -1,0 +1,15 @@
+{
+  "name": "mailslurp-postman-collections",
+  "private": true,
+  "type": "module",
+  "description": "Builds, tests and publishes the MailSlurp Postman collections.",
+  "scripts": {
+    "build": "node src/build.mjs",
+    "test": "node src/run-tests.mjs",
+    "publish": "node src/publish.mjs",
+    "banners": "node src/banners.mjs"
+  },
+  "dependencies": {
+    "newman": "^6.2.3"
+  }
+}

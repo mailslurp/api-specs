@@ -1,0 +1,1006 @@
+{
+  "info": {
+    "name": "MailSlurp: AI extraction, turn email and SMS into JSON",
+    "description": "![AI data extraction with MailSlurp](https://raw.githubusercontent.com/mailslurp/api-specs/main/tools/postman/assets/banner-ai-extraction.png)\n\nPull structured data out of real emails, SMS and attachments with a JSON schema you define: order numbers, totals, line items, codes, dates. Then check content with plain-language assertions instead of brittle regular expressions.\n\n## Run it\n\n1. [Create a free MailSlurp account](https://app.mailslurp.com/sign-up/?utm_source=postman&utm_medium=collection) and copy your [API key](https://app.mailslurp.com/account/api-keys/?utm_source=postman&utm_medium=collection).\n2. Fork this collection and the **MailSlurp** environment, then paste the key into `apiKey`.\n3. Run the collection. It sends itself a sample order confirmation, then extracts and checks it several ways.\n\nThe SMS folder runs only when your account has a phone number; otherwise it is skipped.\n\n## Which endpoint to use\n\n| You want to | Use |\n| --- | --- |\n| Get JSON from one email, SMS or attachment | `POST /ai/structured-content/email`, `/sms` or `/attachment` |\n| Get JSON plus the source text each value came from | `POST /ai/messages/extract` |\n| Check content in plain language in a test | `POST /ai/messages/assert` |\n| Wait for the next message that matches a description | `POST /ai/messages/wait` |\n| Reuse the same extraction, including from webhooks | `POST /ai/transformer`, then `/ai/transformer/invoke` |",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "x-api-key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// MailSlurp collection setup check (runs before every request).",
+          "const apiKey = pm.variables.get('apiKey');",
+          "const usesMailSlurp = (pm.request.url.getHost() || '').indexOf('mailslurp.com') !== -1 || String(pm.request.url.toString()).indexOf('{{baseUrl}}') === 0;",
+          "if (usesMailSlurp && (!apiKey || !apiKey.trim() || apiKey.indexOf('<') !== -1 || apiKey.indexOf('{{') !== -1)) {",
+          "  throw new Error('Set the apiKey variable to your MailSlurp API key first. Create a free key at https://app.mailslurp.com/sign-up/ then paste it into the MailSlurp environment or the collection Variables tab.');",
+          "}",
+          "if (!pm.variables.get('baseUrl')) { pm.collectionVariables.set('baseUrl', 'https://api.mailslurp.com'); }"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code === 401 || pm.response.code === 403) {",
+          "  console.warn('MailSlurp rejected the API key for ' + pm.info.requestName + '. Check the apiKey variable, or create a key at https://app.mailslurp.com/account/api-keys/');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.mailslurp.com",
+      "type": "string"
+    },
+    {
+      "key": "apiKey",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "inboxId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "emailAddress",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "emailId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "attachmentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "receivedAttachmentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "transformerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "phoneNumberId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "phoneNumber",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "smsId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "id": "e41a9746-231c-442c-adda-69e2bf60604c",
+      "name": "1. Receive a sample email",
+      "description": "Creates an inbox and sends it an order confirmation with a receipt attached.",
+      "item": [
+        {
+          "id": "f7d65613-3b91-4b82-a66d-19baa2dca4a3",
+          "name": "Create an inbox",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/withOptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                "withOptions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"AI extraction demo\",\n  \"expiresIn\": 3600000,\n  \"tags\": [\n    \"postman-ai\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.collectionVariables.set('inboxId', body.id);",
+                  "pm.collectionVariables.set('emailAddress', body.emailAddress);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "9b01cf5f-53aa-47ee-abfc-2e606a6c1a65",
+          "name": "Upload a receipt attachment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/attachments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "attachments"
+              ]
+            },
+            "description": "Uploads a short text receipt to attach to the email, so the attachment step has something to read.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"base64Contents\": \"{{receiptBase64}}\",\n  \"contentType\": \"text/plain\",\n  \"filename\": \"receipt.txt\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('receiptBase64', btoa('RECEIPT\\nStore: Ridge Outfitters\\nReceipt no: R-55812\\nDate: 2026-12-04\\nAmount paid: 153.00 USD\\nCard: Visa ending 4242'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200,201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.collectionVariables.set('attachmentId', body[0]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "00cece73-4d5e-450f-a0ad-146c5fd7e78e",
+          "name": "Send an order confirmation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/:inboxId/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                ":inboxId",
+                "confirm"
+              ],
+              "variable": [
+                {
+                  "key": "inboxId",
+                  "value": "{{inboxId}}"
+                }
+              ]
+            },
+            "description": "Sends a sample order confirmation to the inbox. In your own tests, this is the email your app sends.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"{{emailAddress}}\"\n  ],\n  \"subject\": \"Your order A-20931 is confirmed\",\n  \"body\": \"<h1>Thanks for your order, Priya!</h1><p>Order <strong>#A-20931</strong> was placed on 4 December 2026.</p><table><tr><td>Trail running shoes (size 9)</td><td>$129.00</td></tr><tr><td>Merino socks, 3 pack</td><td>$24.00</td></tr><tr><td>Shipping</td><td>$0.00</td></tr><tr><td><strong>Total</strong></td><td><strong>$153.00</strong></td></tr></table><p>Estimated delivery: 9 December 2026. <a href=\\\"https://example.com/orders/A-20931\\\">Track your order</a></p>\",\n  \"isHTML\": true,\n  \"attachments\": [\n    \"{{attachmentId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([201]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "15dc1552-9128-4709-aa1b-66b9b4b2b830",
+          "name": "Wait for the email",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/waitForLatestEmail?inboxId={{inboxId}}&timeout=60000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "waitForLatestEmail"
+              ],
+              "query": [
+                {
+                  "key": "inboxId",
+                  "value": "{{inboxId}}"
+                },
+                {
+                  "key": "timeout",
+                  "value": "60000"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.collectionVariables.set('emailId', body.id);",
+                  "pm.collectionVariables.set('receivedAttachmentId', (body.attachments || [])[0]);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ae5d8aad-948d-4d26-ac67-cad22c29494a",
+      "name": "2. Extract JSON",
+      "description": "Three ways to get structured data out of a message.",
+      "item": [
+        {
+          "id": "51db37a7-d0dd-4431-aee4-5e1a3f14f255",
+          "name": "Extract order details with a schema",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/structured-content/email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "structured-content",
+                "email"
+              ]
+            },
+            "description": "Reads the email body and returns JSON that matches `outputSchema`. Describe fields in the schema to guide the model.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"emailId\": \"{{emailId}}\",\n  \"contentSelector\": \"BODY\",\n  \"instructions\": \"Extract the order details.\",\n  \"outputSchema\": {\n    \"type\": \"object\",\n    \"properties\": {\n      \"orderNumber\": {\n        \"type\": \"string\",\n        \"description\": \"Order number without the # sign\"\n      },\n      \"customerFirstName\": {\n        \"type\": \"string\"\n      },\n      \"total\": {\n        \"type\": \"number\",\n        \"description\": \"Order total in dollars\"\n      },\n      \"items\": {\n        \"type\": \"array\",\n        \"items\": {\n          \"type\": \"object\",\n          \"properties\": {\n            \"name\": {\n              \"type\": \"string\"\n            },\n            \"price\": {\n              \"type\": \"number\"\n            }\n          },\n          \"required\": [\n            \"name\",\n            \"price\"\n          ]\n        }\n      },\n      \"estimatedDelivery\": {\n        \"type\": \"string\",\n        \"description\": \"ISO date\"\n      }\n    },\n    \"required\": [\n      \"orderNumber\",\n      \"customerFirstName\",\n      \"total\",\n      \"items\"\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "const order = body.result;",
+                  "pm.test('Order number extracted', function () { pm.expect(order.orderNumber).to.include('A-20931'); });",
+                  "pm.test('Customer first name extracted', function () { pm.expect(order.customerFirstName).to.eql('Priya'); });",
+                  "pm.test('Total extracted as a number', function () { pm.expect(order.total).to.eql(153); });",
+                  "pm.test('Two line items', function () { pm.expect(order.items.filter(function (i) { return !/shipping/i.test(i.name); }).length).to.eql(2); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "e224e0e1-35fb-4237-ade5-3ed3014c0672",
+          "name": "Extract with source evidence",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/messages/extract",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "messages",
+                "extract"
+              ]
+            },
+            "description": "Returns the extracted data together with the exact text each value was taken from, so you can show or audit why a value was chosen.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": {\n    \"type\": \"EMAIL\",\n    \"id\": \"{{emailId}}\"\n  },\n  \"outputSchema\": {\n    \"type\": \"object\",\n    \"properties\": {\n      \"orderNumber\": {\n        \"type\": \"string\"\n      },\n      \"estimatedDelivery\": {\n        \"type\": \"string\"\n      }\n    },\n    \"required\": [\n      \"orderNumber\"\n    ]\n  },\n  \"instructions\": \"Extract the order number and the estimated delivery date.\",\n  \"timeout\": 60000,\n  \"aiOptions\": {\n    \"model\": \"BALANCED_V1\",\n    \"maxTokens\": 6000,\n    \"maxCandidates\": 5,\n    \"maxOutputTokens\": 1000\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Extraction succeeded', function () { pm.expect(body.successful).to.eql(true); });",
+                  "pm.test('Order number in data', function () { pm.expect(body.data.orderNumber).to.include('A-20931'); });",
+                  "pm.test('Evidence returned', function () { pm.expect(body.extractionEvidence).to.be.an('object'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "027f849c-9264-41e7-a545-682d172d2b94",
+          "name": "Read the attached receipt",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/structured-content/attachment",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "structured-content",
+                "attachment"
+              ]
+            },
+            "description": "Extracts fields from an attachment. Works with PDFs, images (with OCR), spreadsheets and text files.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"attachmentId\": \"{{receivedAttachmentId}}\",\n  \"emailId\": \"{{emailId}}\",\n  \"instructions\": \"Extract the receipt number and amount paid.\",\n  \"outputSchema\": {\n    \"type\": \"object\",\n    \"properties\": {\n      \"receiptNumber\": {\n        \"type\": \"string\"\n      },\n      \"amountPaid\": {\n        \"type\": \"number\"\n      }\n    },\n    \"required\": [\n      \"receiptNumber\",\n      \"amountPaid\"\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Receipt number extracted', function () { pm.expect(body.result.receiptNumber).to.eql('R-55812'); });",
+                  "pm.test('Amount extracted', function () { pm.expect(body.result.amountPaid).to.eql(153); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "46dccd87-fe61-4d9b-ae28-73491e42abb0",
+      "name": "3. Assert in plain language",
+      "description": "Describe what must be true and let MailSlurp check it.",
+      "item": [
+        {
+          "id": "f1ff1ed2-0655-4c08-a8b9-7921149cab3b",
+          "name": "Check the email content",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/messages/assert",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "messages",
+                "assert"
+              ]
+            },
+            "description": "Evaluates each assertion against the message and returns PASS, FAIL or INCONCLUSIVE with a reason. Useful for content that changes wording but must keep its meaning.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": {\n    \"type\": \"EMAIL\",\n    \"id\": \"{{emailId}}\"\n  },\n  \"assertions\": [\n    {\n      \"id\": \"thanks-customer\",\n      \"prompt\": \"The email thanks the customer by first name.\"\n    },\n    {\n      \"id\": \"has-total\",\n      \"prompt\": \"The email states an order total of $153.00.\"\n    },\n    {\n      \"id\": \"free-shipping\",\n      \"prompt\": \"Shipping is free.\"\n    }\n  ],\n  \"timeout\": 60000,\n  \"aiOptions\": {\n    \"model\": \"BALANCED_V1\",\n    \"maxTokens\": 6000,\n    \"maxCandidates\": 5,\n    \"maxOutputTokens\": 1000\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('All assertions pass', function () { pm.expect(body.assertionStatus, JSON.stringify(body.assertions)).to.eql('PASS'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "d857ffc8-11a0-421a-a124-c95157cdaad1",
+          "name": "Catch a wrong claim",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/messages/assert",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "messages",
+                "assert"
+              ]
+            },
+            "description": "The same check with an assertion that is false for this email. The response explains why it failed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": {\n    \"type\": \"EMAIL\",\n    \"id\": \"{{emailId}}\"\n  },\n  \"assertions\": [\n    {\n      \"id\": \"express\",\n      \"prompt\": \"The order ships by express overnight delivery.\"\n    }\n  ],\n  \"timeout\": 60000,\n  \"aiOptions\": {\n    \"model\": \"BALANCED_V1\",\n    \"maxTokens\": 6000,\n    \"maxCandidates\": 5,\n    \"maxOutputTokens\": 1000\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('False assertion is reported as FAIL', function () { pm.expect(body.assertionStatus).to.eql('FAIL'); });",
+                  "pm.test('Failed assertion is named', function () { pm.expect(body.failedAssertionIds).to.include('express'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "9d116121-cf53-4021-a559-4afaf9a154d2",
+      "name": "4. Reusable transformers",
+      "description": "Save an extraction once and reuse it.",
+      "item": [
+        {
+          "id": "d1c1ad0f-0154-4c4a-a10b-c8325b1dc020",
+          "name": "Create a transformer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/transformer",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "transformer"
+              ]
+            },
+            "description": "Saves an extraction (instructions plus schema) so you can apply it by ID, from the API or automatically to a webhook.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Order confirmation\",\n  \"instructions\": [\n    \"Extract the order number, customer first name and total.\"\n  ],\n  \"outputSchema\": {\n    \"type\": \"object\",\n    \"properties\": {\n      \"orderNumber\": {\n        \"type\": \"string\",\n        \"description\": \"Order number without the # sign\"\n      },\n      \"customerFirstName\": {\n        \"type\": \"string\"\n      },\n      \"total\": {\n        \"type\": \"number\",\n        \"description\": \"Order total in dollars\"\n      },\n      \"items\": {\n        \"type\": \"array\",\n        \"items\": {\n          \"type\": \"object\",\n          \"properties\": {\n            \"name\": {\n              \"type\": \"string\"\n            },\n            \"price\": {\n              \"type\": \"number\"\n            }\n          },\n          \"required\": [\n            \"name\",\n            \"price\"\n          ]\n        }\n      },\n      \"estimatedDelivery\": {\n        \"type\": \"string\",\n        \"description\": \"ISO date\"\n      }\n    },\n    \"required\": [\n      \"orderNumber\",\n      \"customerFirstName\",\n      \"total\",\n      \"items\"\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200,201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.collectionVariables.set('transformerId', body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "20e6f344-b978-4ac5-aa9d-df135aea8194",
+          "name": "Run the transformer on the email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/transformer/invoke",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "transformer",
+                "invoke"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aiTransformId\": \"{{transformerId}}\",\n  \"entityId\": \"{{emailId}}\",\n  \"entityType\": \"EMAIL\",\n  \"contentSelector\": \"BODY\",\n  \"saveResults\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "const result = body.result || body.structuredContent || {};",
+                  "pm.test('Transformer returned the order number', function () { pm.expect(JSON.stringify(body)).to.include('A-20931'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "a1c18e9a-0cc4-441a-a0d1-af61691bbd71",
+          "name": "Delete the transformer",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/transformer/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "transformer",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{transformerId}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 204', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200,204]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "5018cbbb-72b8-4828-a428-dd167ee29674",
+      "name": "5. SMS (needs a phone number)",
+      "description": "The same extraction works on text messages.",
+      "item": [
+        {
+          "id": "1f50aba5-1d7b-4799-aff7-11c1d3cd56be",
+          "name": "Find a phone number",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/phone/numbers?size=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "phone",
+                "numbers"
+              ],
+              "query": [
+                {
+                  "key": "size",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Uses the first phone number in your account. If there is none, the collection skips to clean-up."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "const numbers = (body.content || []);",
+                  "if (!numbers.length) {",
+                  "  console.log('No phone number in this account, so the SMS steps are skipped. Add a number in the MailSlurp dashboard to run them.');",
+                  "  (pm.execution && pm.execution.setNextRequest ? pm.execution.setNextRequest('Delete the inbox') : postman.setNextRequest('Delete the inbox'));",
+                  "} else {",
+                  "  pm.collectionVariables.set('phoneNumberId', numbers[0].id);",
+                  "  pm.collectionVariables.set('phoneNumber', numbers[0].phoneNumber);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "a8429ffc-92f1-4815-a13d-9c48b3f6229f",
+          "name": "Get the latest SMS",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/waitForLatestSms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "waitForLatestSms"
+              ]
+            },
+            "description": "Returns the newest text message received by the number, waiting up to 60 seconds. Text the number from your phone to try it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phoneNumberId\": \"{{phoneNumberId}}\",\n  \"timeout\": 60000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.collectionVariables.set('smsId', body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "103591ec-15bb-442c-a8cf-e6c66445ac38",
+          "name": "Extract JSON from the SMS",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/structured-content/sms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "structured-content",
+                "sms"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"smsId\": \"{{smsId}}\",\n  \"instructions\": \"Extract the sender's intent and any code, link or date in the message.\",\n  \"outputSchema\": {\n    \"type\": \"object\",\n    \"properties\": {\n      \"intent\": {\n        \"type\": \"string\"\n      },\n      \"code\": {\n        \"type\": \"string\"\n      },\n      \"link\": {\n        \"type\": \"string\"\n      },\n      \"date\": {\n        \"type\": \"string\"\n      }\n    },\n    \"required\": [\n      \"intent\"\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Intent extracted', function () { pm.expect(body.result.intent).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f9764820-07a4-43db-ac34-f1e685bacd75",
+      "name": "6. Clean up",
+      "item": [
+        {
+          "id": "8de6d7a0-dc9d-4274-a0b4-a0a3321c91ee",
+          "name": "Delete the inbox",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/:inboxId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                ":inboxId"
+              ],
+              "variable": [
+                {
+                  "key": "inboxId",
+                  "value": "{{inboxId}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 204', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([204]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "workspaceId": "6fac3a62-259f-4f27-924e-8b53b54e31e8",
+  "workspaceUrl": "https://www.postman.com/mailslurp-api/mailslurp-email-api",
+  "collections": [
+    { "file": "mailslurp-api.postman_collection.json", "uid": "20377432-3058e7a8-4b57-4fac-bf5f-253285b9b75e" },
+    { "file": "get-started.postman_collection.json", "uid": "20377432-2a8f3f5d-ec69-4916-8098-11f1c4a81e28" },
+    { "file": "wait-and-extract.postman_collection.json", "uid": "20377432-d2de26c9-419b-4f5d-a26e-459d8405b58d" },
+    { "file": "otp.postman_collection.json", "uid": "20377432-141edc5b-ac02-46b0-a5c1-0c030ed12218" },
+    { "file": "device-previews.postman_collection.json", "uid": "" },
+    { "file": "inbox-placement.postman_collection.json", "uid": "" },
+    { "file": "ai-extraction.postman_collection.json", "uid": "" },
+    { "file": "deliverability.postman_collection.json", "uid": "" },
+    { "file": "tracking.postman_collection.json", "uid": "" },
+    { "file": "mcp.postman_collection.json", "uid": "" }
+  ],
+  "environment": { "uid": "" }
+}

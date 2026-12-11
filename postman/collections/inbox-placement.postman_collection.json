@@ -1,0 +1,653 @@
+{
+  "info": {
+    "name": "MailSlurp: Inbox placement test, inbox or spam",
+    "description": "![Inbox placement testing with MailSlurp](https://raw.githubusercontent.com/mailslurp/api-specs/main/tools/postman/assets/banner-inbox-placement.png)\n\nFind out whether your email reaches the inbox or the spam folder at Gmail, Outlook, Yahoo and business mail providers. MailSlurp gives you a list of seed addresses and a tracking token; you send your real email to the seeds, and MailSlurp reports which folder each copy landed in.\n\n## Run it\n\n1. [Create a free MailSlurp account](https://app.mailslurp.com/sign-up/?utm_source=postman&utm_medium=collection) and copy your [API key](https://app.mailslurp.com/account/api-keys/?utm_source=postman&utm_medium=collection).\n2. Fork this collection and the **MailSlurp** environment, then paste the key into `apiKey`.\n3. Run the collection. It prepares a test, sends a sample email from a MailSlurp inbox to the seed list, confirms the send, and checks results every 20 seconds for up to 5 minutes.\n4. Open **Get the results** and choose **Visualize** for a per-provider table.\n\nPreparing a test is free. Confirming the send uses one inbox placement test from your plan.\n\n## Test your own email\n\nThe sample sends from a MailSlurp address, which tests MailSlurp's sending reputation, not yours. To test your own domain and content:\n\n1. Run **Prepare a placement test**, then **Download the seed list** and import the CSV into your email platform (Mailchimp, Klaviyo, Braze, SendGrid, Customer.io or any other).\n2. Put the `trackingToken` from the prepare response in the subject or body of the email.\n3. Send it to the seed list with your normal sender, then run **Confirm the email was sent** and the results requests.\n\nOr skip the manual step with **Scheduled placement tests** in the reference collection, which connects your sending provider and runs tests on a schedule.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "x-api-key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// MailSlurp collection setup check (runs before every request).",
+          "const apiKey = pm.variables.get('apiKey');",
+          "const usesMailSlurp = (pm.request.url.getHost() || '').indexOf('mailslurp.com') !== -1 || String(pm.request.url.toString()).indexOf('{{baseUrl}}') === 0;",
+          "if (usesMailSlurp && (!apiKey || !apiKey.trim() || apiKey.indexOf('<') !== -1 || apiKey.indexOf('{{') !== -1)) {",
+          "  throw new Error('Set the apiKey variable to your MailSlurp API key first. Create a free key at https://app.mailslurp.com/sign-up/ then paste it into the MailSlurp environment or the collection Variables tab.');",
+          "}",
+          "if (!pm.variables.get('baseUrl')) { pm.collectionVariables.set('baseUrl', 'https://api.mailslurp.com'); }"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code === 401 || pm.response.code === 403) {",
+          "  console.warn('MailSlurp rejected the API key for ' + pm.info.requestName + '. Check the apiKey variable, or create a key at https://app.mailslurp.com/account/api-keys/');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.mailslurp.com",
+      "type": "string"
+    },
+    {
+      "key": "apiKey",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "placementTestId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "trackingToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "seedAddresses",
+      "value": "[]",
+      "type": "string"
+    },
+    {
+      "key": "senderInboxId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "placementChecks",
+      "value": "0",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "id": "7b2ca9af-57b2-4661-ade1-c390d4eecfba",
+      "name": "1. Prepare a test",
+      "description": "Reserve seed inboxes and get the token that identifies your email.",
+      "item": [
+        {
+          "id": "a728072a-c888-498b-a658-aa5eff01754d",
+          "name": "Prepare a placement test",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inbox-placement-tests/prepare",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inbox-placement-tests",
+                "prepare"
+              ]
+            },
+            "description": "Reserves seed addresses for one test and returns them with a tracking token. Nothing is sent and nothing is charged yet. The reservation lasts 30 minutes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestedSegment\": \"ALL_INBOXES\",\n  \"addressFormat\": \"COMMA\",\n  \"publicShareRequested\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200,201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Seed addresses returned', function () { pm.expect(body.seedAddresses.length).to.be.above(0); });",
+                  "pm.test('Tracking token returned', function () { pm.expect(body.trackingToken).to.be.a('string'); });",
+                  "pm.collectionVariables.set('placementTestId', body.id);",
+                  "pm.collectionVariables.set('trackingToken', body.trackingToken);",
+                  "pm.collectionVariables.set('seedAddresses', JSON.stringify(body.seedAddresses));",
+                  "console.log(body.seedAddresses.length + ' seed inboxes, token ' + body.trackingToken + ', expires ' + body.expiresAt);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "360805d0-a921-4431-a11a-942dd77dfacf",
+          "name": "Download the seed list",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/csv"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inbox-placement-tests/:id/seed-list.csv",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inbox-placement-tests",
+                ":id",
+                "seed-list.csv"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{placementTestId}}"
+                }
+              ]
+            },
+            "description": "Downloads the seed addresses as a CSV you can import into your email platform as a list or segment."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "pm.test('CSV has a row per seed', function () { pm.expect(pm.response.text().trim().split('\\n').length).to.be.above(JSON.parse(pm.collectionVariables.get('seedAddresses')).length - 1); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2cd9e585-f7f0-4092-a9ec-f17500cdbb3e",
+      "name": "2. Send a sample email",
+      "description": "This folder sends a sample from a new MailSlurp address. New addresses on shared domains have no sending history, so many providers file them as spam: the result shows how the test reports that. Send from your own domain and platform for a result that reflects your email.",
+      "item": [
+        {
+          "id": "0a5cbc0e-3fcb-480e-ad02-4cef4525fe83",
+          "name": "Create a sender inbox",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/withOptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                "withOptions"
+              ]
+            },
+            "description": "Creates a MailSlurp inbox to send the sample from. Skip this folder when you send with your own platform.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Placement test sender\",\n  \"expiresIn\": 3600000,\n  \"tags\": [\n    \"postman-placement\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.collectionVariables.set('senderInboxId', body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "7c969864-f84b-49d2-a1fa-43c3406078ae",
+          "name": "Send the email to the seed list",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/:inboxId/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                ":inboxId",
+                "confirm"
+              ],
+              "variable": [
+                {
+                  "key": "inboxId",
+                  "value": "{{senderInboxId}}"
+                }
+              ]
+            },
+            "description": "Sends one email to every seed address. The tracking token goes in the subject so MailSlurp can match each copy to this test.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": {{seedList}},\n  \"subject\": \"Your December statement is ready {{trackingToken}}\",\n  \"body\": \"<p>Hi there,</p><p>Your December statement is ready to view in your account.</p><p><a href=\\\"https://example.com/account\\\">View statement</a></p><p>Thanks,<br>The Example team</p>\",\n  \"isHTML\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('seedList', pm.collectionVariables.get('seedAddresses'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Sent to every seed', function () { pm.expect(body.to.length).to.eql(JSON.parse(pm.collectionVariables.get('seedAddresses')).length); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "69685edf-de2b-4491-a46a-8f9617660669",
+          "name": "Confirm the email was sent",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inbox-placement-tests/:id/confirm-sent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inbox-placement-tests",
+                ":id",
+                "confirm-sent"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{placementTestId}}"
+                }
+              ]
+            },
+            "description": "Tells MailSlurp the email went out, which starts result collection. This uses one placement test from your plan. Confirm only after the send succeeds."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Test is running', function () { pm.expect(body.status).to.not.eql('STAGED'); });",
+                  "pm.collectionVariables.set('placementChecks', 0);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "8b3d5497-1481-4da5-aeea-ded439b382d2",
+      "name": "3. Read the results",
+      "description": "Watch the seeds report in, then read the per-provider results.",
+      "item": [
+        {
+          "id": "21904c26-66f6-48aa-ab4e-ed0c81db670e",
+          "name": "Check progress",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inbox-placement-tests/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inbox-placement-tests",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{placementTestId}}"
+                }
+              ]
+            },
+            "description": "Returns counts of seeds that received the email so far. The test script waits 20 seconds and checks again until every seed has reported or 5 minutes pass."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const checks = Number(pm.collectionVariables.get('placementChecks') || 0);",
+                  "if (checks > 0) { setTimeout(function () {}, 20000); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "const checks = Number(pm.collectionVariables.get('placementChecks') || 0) + 1;",
+                  "pm.collectionVariables.set('placementChecks', checks);",
+                  "const reported = (body.inboxTargets || 0) + (body.spamTargets || 0);",
+                  "console.log('Check ' + checks + ': ' + body.status + ', ' + reported + ' of ' + body.totalTargets + ' seeds reported');",
+                  "const done = Boolean(body.completedAt) || reported + (body.notReceivedTargets || 0) >= body.totalTargets;",
+                  "if (!done && checks < 15) {",
+                  "  (pm.execution && pm.execution.setNextRequest ? pm.execution.setNextRequest('Check progress') : postman.setNextRequest('Check progress'));",
+                  "} else {",
+                  "  pm.test('Seed inboxes reported a folder', function () { pm.expect(reported).to.be.above(0); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "06e2a25f-2163-4e82-aab6-cb0e93ab3e98",
+          "name": "Get the results",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inbox-placement-tests/:id/results",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inbox-placement-tests",
+                ":id",
+                "results"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{placementTestId}}"
+                }
+              ]
+            },
+            "description": "Returns the folder each seed copy landed in (inbox, spam or not received) and a placement score from 0 to 10, where higher is better. Open **Visualize** for a table."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Results include the run', function () { pm.expect(body.run.id).to.eql(pm.collectionVariables.get('placementTestId')); });",
+                  "const template = `",
+                  "<style>body{font-family:Arial,sans-serif;margin:16px;color:#111827} table{border-collapse:collapse;width:100%;font-size:14px} th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #e5e7eb} th{color:#6b7280;font-weight:normal} .INBOX{color:#047857;font-weight:bold} .SPAM{color:#b91c1c;font-weight:bold} .PROMOTIONS,.UPDATES,.OTHER{color:#92400e;font-weight:bold}</style>",
+                  "<h2 style='margin:0 0 4px'>Inbox placement</h2>",
+                  "<p style='margin:0 0 16px'>{{inbox}} inbox · {{spam}} spam · {{missing}} not received · {{total}} seed inboxes</p>",
+                  "<table><tr><th>Provider</th><th>Seed inbox</th><th>Folder</th></tr>{{#each rows}}<tr><td>{{provider}}</td><td>{{address}}</td><td class='{{folder}}'>{{folder}}</td></tr>{{/each}}</table>`;",
+                  "const run = body.run || {};",
+                  "const remote = body.results || {};",
+                  "const list = remote.targets || [];",
+                  "const rows = list.map(function (r) { return { provider: r.provider || '', address: r.seedAddress || '', folder: String(r.placementFolder || r.placementVerdict || 'WAITING').toUpperCase() }; });",
+                  "pm.visualizer.set(template, { inbox: run.inboxTargets, spam: run.spamTargets, missing: run.notReceivedTargets, total: run.totalTargets, rows: rows });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "a97720ca-4527-479b-a857-93d89c10666f",
+          "name": "Get the analysis",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inbox-placement-tests/:id/analysis",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inbox-placement-tests",
+                ":id",
+                "analysis"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{placementTestId}}"
+                }
+              ]
+            },
+            "description": "Explains the result: sender setup (SPF, DKIM, DMARC) and content checks that commonly affect placement."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Setup checks returned', function () { pm.expect(body.setupItems).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b584611a-a717-4f24-aeda-676e3d54cb9a",
+          "name": "Export the results as CSV",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "*/*"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inbox-placement-tests/:id/results/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inbox-placement-tests",
+                ":id",
+                "results",
+                "export"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{placementTestId}}"
+                }
+              ]
+            },
+            "description": "Downloads one row per seed inbox with provider, folder and timing."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "47078016-6f3b-49a5-a1c3-1e627988702d",
+      "name": "4. Clean up",
+      "item": [
+        {
+          "id": "7ddd9460-7f2d-4af9-a4a1-af643cf87ad2",
+          "name": "Delete the sender inbox",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/:inboxId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                ":inboxId"
+              ],
+              "variable": [
+                {
+                  "key": "inboxId",
+                  "value": "{{senderInboxId}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 204', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([204]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

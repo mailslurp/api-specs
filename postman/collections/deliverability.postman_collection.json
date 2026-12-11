@@ -1,0 +1,663 @@
+{
+  "info": {
+    "name": "MailSlurp: Email audit, DNS checks and domain monitoring",
+    "description": "![Email audit and deliverability checks with MailSlurp](https://raw.githubusercontent.com/mailslurp/api-specs/main/tools/postman/assets/banner-deliverability.png)\n\nCatch problems before you send: broken links and images, HTML errors, client support gaps and spam triggers in the email itself, and SPF, DKIM, DMARC, BIMI and MX problems on the sending domain. Then watch the domain on a schedule so a DNS change does not quietly send your email to spam.\n\n## Run it\n\n1. [Create a free MailSlurp account](https://app.mailslurp.com/sign-up/?utm_source=postman&utm_medium=collection) and copy your [API key](https://app.mailslurp.com/account/api-keys/?utm_source=postman&utm_medium=collection).\n2. Fork this collection and the **MailSlurp** environment, then paste the key into `apiKey`.\n3. Set the collection variable `domain` to your sending domain (it starts as `github.com`), then run the collection.\n\nThe sample campaign has a broken image on purpose, so the audit reports it.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "x-api-key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// MailSlurp collection setup check (runs before every request).",
+          "const apiKey = pm.variables.get('apiKey');",
+          "const usesMailSlurp = (pm.request.url.getHost() || '').indexOf('mailslurp.com') !== -1 || String(pm.request.url.toString()).indexOf('{{baseUrl}}') === 0;",
+          "if (usesMailSlurp && (!apiKey || !apiKey.trim() || apiKey.indexOf('<') !== -1 || apiKey.indexOf('{{') !== -1)) {",
+          "  throw new Error('Set the apiKey variable to your MailSlurp API key first. Create a free key at https://app.mailslurp.com/sign-up/ then paste it into the MailSlurp environment or the collection Variables tab.');",
+          "}",
+          "if (!pm.variables.get('baseUrl')) { pm.collectionVariables.set('baseUrl', 'https://api.mailslurp.com'); }"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code === 401 || pm.response.code === 403) {",
+          "  console.warn('MailSlurp rejected the API key for ' + pm.info.requestName + '. Check the apiKey variable, or create a key at https://app.mailslurp.com/account/api-keys/');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.mailslurp.com",
+      "type": "string"
+    },
+    {
+      "key": "apiKey",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "domain",
+      "value": "github.com",
+      "type": "string"
+    },
+    {
+      "key": "auditId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "monitorId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "id": "7f7af992-9124-4fbb-ad2a-b9f244a29923",
+      "name": "1. Audit an email before sending",
+      "description": "Find content problems in the HTML before it reaches anyone.",
+      "item": [
+        {
+          "id": "b3a0f569-55cf-4fac-a3b7-e0da26f3d7b5",
+          "name": "Audit email HTML",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tools/check-email-audit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tools",
+                "check-email-audit"
+              ]
+            },
+            "description": "Checks links, images, HTML validity, spelling and email client support in one call, and returns a health score with each issue.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAddress\": \"news@{{domain}}\",\n  \"subject\": \"Winter sale: 30% off outerwear\",\n  \"htmlBody\": \"<html><body style=\\\"font-family:Arial,sans-serif\\\"><h1>Winter sale: 30% off outerwear</h1><p>Hi Sam, our winter sale starts today.</p><img src=\\\"https://example.com/images/winter-sale-hero.jpg\\\" alt=\\\"Winter sale\\\" width=\\\"600\\\"><p><a href=\\\"https://example.com/sale\\\">Shop the sale</a></p><p style=\\\"font-size:12px;color:#6b7280\\\"><a href=\\\"https://example.com/unsubscribe\\\">Unsubscribe</a></p></body></html>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Health score returned', function () { pm.expect(body.healthScore).to.be.a('number'); });",
+                  "pm.test('Broken image found', function () { pm.expect(body.imageIssueCount).to.be.above(0); });",
+                  "console.log('Health score ' + body.healthScore + ': ' + body.failingChecks + ' failing of ' + body.totalChecks + ' checks');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "05ad39db-2474-47cc-a4a3-6ef60e6361fd",
+          "name": "Save an audit to compare later",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/email-audits",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "email-audits"
+              ]
+            },
+            "description": "Runs the same audit and stores it, so you can track fixes over time and compare two versions with `/email-audits/{auditId}/compare/{otherAuditId}`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAddress\": \"news@{{domain}}\",\n  \"subject\": \"Winter sale: 30% off outerwear\",\n  \"htmlBody\": \"<html><body style=\\\"font-family:Arial,sans-serif\\\"><h1>Winter sale: 30% off outerwear</h1><p>Hi Sam, our winter sale starts today.</p><img src=\\\"https://example.com/images/winter-sale-hero.jpg\\\" alt=\\\"Winter sale\\\" width=\\\"600\\\"><p><a href=\\\"https://example.com/sale\\\">Shop the sale</a></p><p style=\\\"font-size:12px;color:#6b7280\\\"><a href=\\\"https://example.com/unsubscribe\\\">Unsubscribe</a></p></body></html>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200,201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.collectionVariables.set('auditId', body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b0e8027f-181d-4fb7-ac5d-bc3c87cea335",
+          "name": "Get the saved audit",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/email-audits/:auditId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "email-audits",
+                ":auditId"
+              ],
+              "variable": [
+                {
+                  "key": "auditId",
+                  "value": "{{auditId}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Audit has an analysis', function () { pm.expect(body.analysis).to.be.an('object'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "6c04fe33-0ded-4412-a67b-01c24ea997af",
+      "name": "2. Check the sending domain",
+      "description": "Make sure mailbox providers can verify that your email is really from you.",
+      "item": [
+        {
+          "id": "82731988-8ef6-4cc8-a0dc-b0d096915477",
+          "name": "Check SPF, DKIM, DMARC, BIMI and MX",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tools/check-email-auth-stack",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tools",
+                "check-email-auth-stack"
+              ]
+            },
+            "description": "Checks every email authentication record for the domain at once and explains each finding. Add `dkimSelector` to check a specific DKIM key.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"domain\": \"{{domain}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Domain status returned', function () { pm.expect(body.status).to.be.oneOf(['HEALTHY', 'DEGRADED', 'FAILING', 'UNHEALTHY', 'CRITICAL']); });",
+                  "console.log(body.domain + ': ' + body.status + ', score ' + body.healthScore);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "4edba49c-84bc-4dd1-ae2b-9945d0148d29",
+          "name": "Look up the DMARC record",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tools/lookup-dmarc-domain",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tools",
+                "lookup-dmarc-domain"
+              ]
+            },
+            "description": "Parses the DMARC policy, reporting addresses and alignment settings.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"host\": \"{{domain}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('DMARC record found', function () { pm.expect(body.records.length).to.be.above(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b7a19d4f-6847-401a-a401-07306e04b97a",
+          "name": "Check blacklists",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tools/check-email-blacklists",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tools",
+                "check-email-blacklists"
+              ]
+            },
+            "description": "Checks the domain against common DNS blocklists.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"domain\": \"{{domain}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "959b765f-989b-4064-a9c9-37c6cd282485",
+      "name": "3. Verify recipient addresses",
+      "description": "Remove addresses that would bounce.",
+      "item": [
+        {
+          "id": "c8e767a4-4f63-475c-a28a-50d78a309c0e",
+          "name": "Verify a list of addresses",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/email-verification/email-address-list",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "email-verification",
+                "email-address-list"
+              ]
+            },
+            "description": "Checks whether each address can receive email, without sending to it. Clean lists before a campaign to reduce bounces.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"emailAddressList\": [\n    \"support@github.com\",\n    \"no-such-mailbox-8812@example.com\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a4796e17-9866-4fc4-a629-1a086f0614c7",
+      "name": "4. Monitor the domain",
+      "description": "Keep checking after launch. This example deletes the monitor at the end; keep yours.",
+      "item": [
+        {
+          "id": "b9173e53-60b8-47f8-a8f5-8feaaf8552c0",
+          "name": "Create a domain monitor",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/domain-monitor/monitors",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "domain-monitor",
+                "monitors"
+              ]
+            },
+            "description": "Checks the domain's DNS and authentication every day and records changes. Add an alert sink (Slack, email or webhook) to be told when something breaks.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"domain\": \"{{domain}}\",\n  \"name\": \"{{domain}} sender health\",\n  \"intervalSeconds\": 86400,\n  \"schedulingEnabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200,201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.collectionVariables.set('monitorId', body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "3a2c580f-995a-49ae-a558-48f4e73ddee4",
+          "name": "Run the monitor now",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/domain-monitor/monitors/:monitorId/run-now",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "domain-monitor",
+                "monitors",
+                ":monitorId",
+                "run-now"
+              ],
+              "variable": [
+                {
+                  "key": "monitorId",
+                  "value": "{{monitorId}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200,201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "f1f54ccf-d63b-4780-ad1e-262693e8abb7",
+          "name": "Get the monitor summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/domain-monitor/monitors/:monitorId/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "domain-monitor",
+                "monitors",
+                ":monitorId",
+                "summary"
+              ],
+              "variable": [
+                {
+                  "key": "monitorId",
+                  "value": "{{monitorId}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "3e8da3ee-5d72-443e-aeb2-5eaceb56275d",
+          "name": "Delete the monitor",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/domain-monitor/monitors/:monitorId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "domain-monitor",
+                "monitors",
+                ":monitorId"
+              ],
+              "variable": [
+                {
+                  "key": "monitorId",
+                  "value": "{{monitorId}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 204', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200,204]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

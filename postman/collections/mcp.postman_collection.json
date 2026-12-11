@@ -1,0 +1,505 @@
+{
+  "info": {
+    "name": "MailSlurp: MCP server for AI agents",
+    "description": "![MailSlurp MCP server](https://raw.githubusercontent.com/mailslurp/api-specs/main/tools/postman/assets/banner-mcp.png)\n\nMailSlurp runs two Model Context Protocol (MCP) servers that AI clients such as Claude, ChatGPT, Cursor and Postman's own agent can connect to:\n\n| Server | URL | Sign-in | Tools |\n| --- | --- | --- | --- |\n| Documentation | `https://api.mailslurp.com/mcp/docs` | None | Search guides, the API reference, SDKs and example code |\n| Account | `https://api.mailslurp.com/mcp` | OAuth | Create inboxes, read and send email and SMS, extract codes, render device previews, run inbox placement tests, manage warmup |\n\nThis collection calls the documentation server with plain JSON-RPC requests so you can see exactly what an AI client sends and receives. Run it without an API key.\n\n## Connect an AI client\n\nAdd `https://api.mailslurp.com/mcp` as a remote MCP server in your client. The client discovers MailSlurp's OAuth server from the `WWW-Authenticate` header, opens a sign-in page, and asks you which inboxes and actions to allow. Add `https://api.mailslurp.com/mcp/docs` for documentation search.\n\nIn Postman, choose **New > MCP**, enter either URL and select **Connect** to browse and call the tools.\n\nSee [MailSlurp MCP setup](https://www.mailslurp.com/docs/mcp/?utm_source=postman&utm_medium=collection) for client-by-client instructions.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.variables.get('baseUrl')) { pm.collectionVariables.set('baseUrl', 'https://api.mailslurp.com'); }"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code === 401 || pm.response.code === 403) {",
+          "  console.warn('MailSlurp rejected the API key for ' + pm.info.requestName + '. Check the apiKey variable, or create a key at https://app.mailslurp.com/account/api-keys/');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.mailslurp.com",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "id": "33d52496-0c0f-43b6-a315-01574306d9fb",
+      "name": "1. Documentation server (no sign-in)",
+      "description": "Calls a real MCP server over HTTP with JSON-RPC.",
+      "item": [
+        {
+          "id": "946892a2-8b3d-419b-ac8c-2a4665dde375",
+          "name": "Initialize",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp/docs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp",
+                "docs"
+              ]
+            },
+            "description": "The first message an MCP client sends. The server replies with its name, protocol version and capabilities.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"initialize\",\n  \"params\": {\n    \"protocolVersion\": \"2025-06-18\",\n    \"capabilities\": {},\n    \"clientInfo\": {\n      \"name\": \"postman\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('JSON-RPC result returned', function () { pm.expect(body.error, JSON.stringify(body.error)).to.be.undefined; pm.expect(body.result).to.be.an('object'); });",
+                  "pm.test('Server identifies itself', function () { pm.expect(body.result.serverInfo.name).to.eql('mailslurp-docs'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "06c1fa1e-98b1-45f6-a82f-14941e19a80a",
+          "name": "List tools",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp/docs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp",
+                "docs"
+              ]
+            },
+            "description": "Returns every tool with its JSON Schema, which is how an AI client knows what it can call.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 10,\n  \"method\": \"tools/list\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('JSON-RPC result returned', function () { pm.expect(body.error, JSON.stringify(body.error)).to.be.undefined; pm.expect(body.result).to.be.an('object'); });",
+                  "const names = body.result.tools.map(function (x) { return x.name; });",
+                  "pm.test('Search tools are available', function () { pm.expect(names).to.include('mailslurp.search_docs'); pm.expect(names).to.include('mailslurp.get_api_operation'); });",
+                  "console.log('Tools: ' + names.join(', '));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "035c0fba-2176-4879-ac86-daf9b4340aab",
+          "name": "Search the docs",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp/docs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp",
+                "docs"
+              ]
+            },
+            "description": "Searches guides, API reference and examples.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 15,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"mailslurp.search_docs\",\n    \"arguments\": {\n      \"query\": \"wait for an email in a test\",\n      \"limit\": 5\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('JSON-RPC result returned', function () { pm.expect(body.error, JSON.stringify(body.error)).to.be.undefined; pm.expect(body.result).to.be.an('object'); });",
+                  "const text = (body.result.content || []).map(function (c) { return c.text || ''; }).join('');",
+                  "pm.test('Tool call succeeded', function () { pm.expect(body.result.isError).to.not.eql(true); });",
+                  "pm.test('Results link to the docs', function () { pm.expect(text).to.include('mailslurp.com/docs'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "3594766f-8ce2-4e00-a272-6c2b36510b41",
+          "name": "Search the API reference",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp/docs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp",
+                "docs"
+              ]
+            },
+            "description": "Finds operations and schemas in the OpenAPI reference.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 24,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"mailslurp.search_api_reference\",\n    \"arguments\": {\n      \"query\": \"device preview\",\n      \"kind\": \"operation\",\n      \"limit\": 5\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('JSON-RPC result returned', function () { pm.expect(body.error, JSON.stringify(body.error)).to.be.undefined; pm.expect(body.result).to.be.an('object'); });",
+                  "const text = (body.result.content || []).map(function (c) { return c.text || ''; }).join('');",
+                  "pm.test('Tool call succeeded', function () { pm.expect(body.result.isError).to.not.eql(true); });",
+                  "pm.test('Found device preview operations', function () { pm.expect(text.toLowerCase()).to.include('device'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "f214f4ed-c3e4-4995-a6e1-020345f3e2cb",
+          "name": "Get one operation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp/docs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp",
+                "docs"
+              ]
+            },
+            "description": "Returns the exact HTTP contract and an SDK example for one operation.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 17,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"mailslurp.get_api_operation\",\n    \"arguments\": {\n      \"operationId\": \"waitForLatestEmail\",\n      \"language\": \"javascript\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('JSON-RPC result returned', function () { pm.expect(body.error, JSON.stringify(body.error)).to.be.undefined; pm.expect(body.result).to.be.an('object'); });",
+                  "const text = (body.result.content || []).map(function (c) { return c.text || ''; }).join('');",
+                  "pm.test('Tool call succeeded', function () { pm.expect(body.result.isError).to.not.eql(true); });",
+                  "pm.test('Operation contract returned', function () { pm.expect(text).to.include('/waitForLatestEmail'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "9f4262be-8938-4c77-a5d5-7386bde2eeea",
+          "name": "Get SDK setup",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp/docs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp",
+                "docs"
+              ]
+            },
+            "description": "Lists install commands, package registries and repositories for an SDK.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 13,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"mailslurp.get_developer_resources\",\n    \"arguments\": {\n      \"language\": \"python\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('JSON-RPC result returned', function () { pm.expect(body.error, JSON.stringify(body.error)).to.be.undefined; pm.expect(body.result).to.be.an('object'); });",
+                  "const text = (body.result.content || []).map(function (c) { return c.text || ''; }).join('');",
+                  "pm.test('Tool call succeeded', function () { pm.expect(body.result.isError).to.not.eql(true); });",
+                  "pm.test('Python SDK listed', function () { pm.expect(text.toLowerCase()).to.include('pip'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "935a6c9c-6ad5-4185-a95d-d633e6d64906",
+      "name": "2. Account server (OAuth)",
+      "description": "How an AI client discovers how to sign in to your MailSlurp account.",
+      "item": [
+        {
+          "id": "c85459bf-f45f-475b-a37d-cbd9d2f8d4f6",
+          "name": "Connect without signing in",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json, text/event-stream"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/mcp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "mcp"
+              ]
+            },
+            "description": "An unauthenticated request returns 401 with a `WWW-Authenticate` header that points to the OAuth metadata. MCP clients use it to start sign-in.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"initialize\",\n  \"params\": {\n    \"protocolVersion\": \"2025-06-18\",\n    \"capabilities\": {},\n    \"clientInfo\": {\n      \"name\": \"postman\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([401]);",
+                  "});",
+                  "pm.test('Points to OAuth metadata', function () { pm.expect(pm.response.headers.get('WWW-Authenticate')).to.include('oauth-protected-resource'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "121860b8-a73c-4de7-a631-aba186306302",
+          "name": "Read the OAuth metadata",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/.well-known/oauth-protected-resource/mcp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                ".well-known",
+                "oauth-protected-resource",
+                "mcp"
+              ]
+            },
+            "description": "Lists the authorization server and the scopes a client can request, such as `mcp:email:read` or `mcp:render:write`.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Scopes are listed', function () { pm.expect(body.scopes_supported).to.include('mcp:email:read'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

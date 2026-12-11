@@ -1,0 +1,551 @@
+{
+  "info": {
+    "name": "MailSlurp: Open and click tracking for any email",
+    "description": "![Email open and click tracking with MailSlurp](https://raw.githubusercontent.com/mailslurp/api-specs/main/tools/postman/assets/banner-tracking.png)\n\nAdd open and click tracking to email you send with any provider. MailSlurp rewrites the links and adds an open pixel for each recipient and returns the HTML; you send it however you already send email, then read opens and clicks per recipient, link and client.\n\n## Run it\n\n1. [Create a free MailSlurp account](https://app.mailslurp.com/sign-up/?utm_source=postman&utm_medium=collection) and copy your [API key](https://app.mailslurp.com/account/api-keys/?utm_source=postman&utm_medium=collection).\n2. Fork this collection and the **MailSlurp** environment, then paste the key into `apiKey`.\n3. Run the collection. It sends the tracked email to a MailSlurp inbox, then loads the pixel and the link the way a mail client would, so events appear straight away.\n\nOpens are a signal, not proof: some clients load images automatically and some block them. Clicks and replies are stronger evidence of engagement.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "x-api-key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// MailSlurp collection setup check (runs before every request).",
+          "const apiKey = pm.variables.get('apiKey');",
+          "const usesMailSlurp = (pm.request.url.getHost() || '').indexOf('mailslurp.com') !== -1 || String(pm.request.url.toString()).indexOf('{{baseUrl}}') === 0;",
+          "if (usesMailSlurp && (!apiKey || !apiKey.trim() || apiKey.indexOf('<') !== -1 || apiKey.indexOf('{{') !== -1)) {",
+          "  throw new Error('Set the apiKey variable to your MailSlurp API key first. Create a free key at https://app.mailslurp.com/sign-up/ then paste it into the MailSlurp environment or the collection Variables tab.');",
+          "}",
+          "if (!pm.variables.get('baseUrl')) { pm.collectionVariables.set('baseUrl', 'https://api.mailslurp.com'); }"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code === 401 || pm.response.code === 403) {",
+          "  console.warn('MailSlurp rejected the API key for ' + pm.info.requestName + '. Check the apiKey variable, or create a key at https://app.mailslurp.com/account/api-keys/');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.mailslurp.com",
+      "type": "string"
+    },
+    {
+      "key": "apiKey",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "inboxId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "emailAddress",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "trackedEmailId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "trackedHtml",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "pixelUrl",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "clickUrl",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "id": "370f2b33-be1e-4208-abbb-acbf45e1f601",
+      "name": "1. Create a tracked email",
+      "description": "Instrument the HTML, then send it with any provider.",
+      "item": [
+        {
+          "id": "6179016c-1e8a-45ad-ae0b-cad0eb69e962",
+          "name": "Create an inbox to receive it",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/withOptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                "withOptions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Tracking demo\",\n  \"expiresIn\": 3600000,\n  \"tags\": [\n    \"postman-tracking\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.collectionVariables.set('inboxId', body.id);",
+                  "pm.collectionVariables.set('emailAddress', body.emailAddress);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "9a222210-be43-4ad3-a8d9-cd8a74cbab83",
+          "name": "Add tracking to the email HTML",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/email-tracking/emails",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "email-tracking",
+                "emails"
+              ]
+            },
+            "description": "Returns HTML for each recipient with tracked links and an open pixel. Nothing is sent: send `emails[].html` with your own provider.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"Your order has shipped\",\n  \"html\": \"<p>Hi Sam, order #10482 is on its way.</p><p><a href=\\\"https://example.com/track/10482\\\">Track your parcel</a></p>\",\n  \"recipients\": [\n    {\n      \"email\": \"{{emailAddress}}\",\n      \"externalId\": \"crm-123\"\n    }\n  ],\n  \"campaign\": \"postman-demo\",\n  \"trackOpens\": true,\n  \"trackClicks\": true,\n  \"output\": \"PER_RECIPIENT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200,201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "const email = body.emails[0];",
+                  "pm.test('Links were rewritten', function () { pm.expect(email.html).to.include(body.trackingHost); });",
+                  "pm.collectionVariables.set('trackedEmailId', email.id);",
+                  "pm.collectionVariables.set('trackedHtml', JSON.stringify(email.html));",
+                  "pm.collectionVariables.set('pixelUrl', email.pixelUrl);",
+                  "pm.collectionVariables.set('clickUrl', email.html.match(/href=\\\"([^\\\"]+\\/c\\/[^\\\"]+)\\\"/)[1]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "877c417f-df16-4b50-aac3-3885eb1fc826",
+          "name": "Send it",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/:inboxId/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                ":inboxId",
+                "confirm"
+              ],
+              "variable": [
+                {
+                  "key": "inboxId",
+                  "value": "{{inboxId}}"
+                }
+              ]
+            },
+            "description": "Sends the tracked HTML. Any provider works; this example uses the inbox itself.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\"{{emailAddress}}\"],\n  \"subject\": \"Your order has shipped\",\n  \"body\": {{trackedHtml}},\n  \"isHTML\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([201]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "8f15f543-597a-4183-aae0-bb5db3dcb30f",
+      "name": "2. Open and click",
+      "description": "Simulate the recipient so the next folder has events to show.",
+      "item": [
+        {
+          "id": "fac9aa1a-75e3-477a-a696-1c4f22d1c12f",
+          "name": "Load the open pixel",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "image/gif,image/*"
+              }
+            ],
+            "url": "{{pixelUrl}}",
+            "description": "What a mail client does when it shows images. Normally your recipient's client makes this request.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "e15c766e-b0dd-4eea-a829-4e7a9e6f89b9",
+          "name": "Click the tracked link",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/html"
+              }
+            ],
+            "url": "{{clickUrl}}",
+            "description": "Tracked links record the click and redirect to the original URL.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 301 or 302 or 303 or 307', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([301,302,303,307]);",
+                  "});",
+                  "pm.test('Redirects to the original link', function () { pm.expect(pm.response.headers.get('Location')).to.eql('https://example.com/track/10482'); });"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "55bee65b-2cbf-4cc2-a6f0-700433d7be03",
+      "name": "3. Read engagement",
+      "description": "See who opened and clicked.",
+      "item": [
+        {
+          "id": "9c1af3d4-4c77-486e-a228-35d51cc5d8cb",
+          "name": "Get events for the email",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/email-tracking/emails/:id/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "email-tracking",
+                "emails",
+                ":id",
+                "events"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{trackedEmailId}}"
+                }
+              ]
+            },
+            "description": "Lists opens and clicks for one recipient's email, with time, link and client details."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(function () {}, 3000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "const events = body.content || body.events || body;",
+                  "pm.test('Click was recorded', function () { pm.expect(JSON.stringify(events)).to.match(/CLICK/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "6d45570a-a195-4cb2-a81d-dff101b23408",
+          "name": "Get the recipient list",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/email-tracking/recipients?campaign=postman-demo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "email-tracking",
+                "recipients"
+              ],
+              "query": [
+                {
+                  "key": "campaign",
+                  "value": "postman-demo"
+                }
+              ]
+            },
+            "description": "One row per recipient with first open, last click and counts. Filter by campaign or tag."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "2495b05d-5a8f-4e91-a480-c989b7d4881d",
+          "name": "Get the summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/email-tracking/summary?campaign=postman-demo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "email-tracking",
+                "summary"
+              ],
+              "query": [
+                {
+                  "key": "campaign",
+                  "value": "postman-demo"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cff00477-81c3-4625-a233-af3af6a18c1a",
+      "name": "4. Clean up",
+      "item": [
+        {
+          "id": "b5b93388-596f-4ecc-a7bf-d0de7404e2c4",
+          "name": "Delete the inbox",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/inboxes/:inboxId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inboxes",
+                ":inboxId"
+              ],
+              "variable": [
+                {
+                  "key": "inboxId",
+                  "value": "{{inboxId}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 204', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([204]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

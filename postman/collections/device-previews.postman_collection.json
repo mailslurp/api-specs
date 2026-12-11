@@ -1,0 +1,619 @@
+{
+  "info": {
+    "name": "MailSlurp: Device previews, email screenshots on real clients",
+    "description": "![Email device previews with MailSlurp](https://raw.githubusercontent.com/mailslurp/api-specs/main/tools/postman/assets/banner-device-previews.png)\n\nSee how an email looks in Gmail, Outlook, Apple Mail, iPhone, iPad and Android, in light and dark mode, before you send it. Send HTML to the API, wait for the run to finish, then open the **Visualize** tab on the results request to see every screenshot side by side.\n\n## Run it\n\n1. [Create a free MailSlurp account](https://app.mailslurp.com/sign-up/?utm_source=postman&utm_medium=collection) and copy your [API key](https://app.mailslurp.com/account/api-keys/?utm_source=postman&utm_medium=collection).\n2. Fork this collection and the **MailSlurp** environment, then paste the key into `apiKey`.\n3. Edit the HTML in **Create a preview run from HTML** (or keep the sample), then run the collection.\n4. Open **Get the results** and choose **Visualize** in the response pane.\n\nEach run uses device preview credits, one per client. The sample asks for four clients; edit `targets` in the request body or set `allTargets` to `true` for every client.\n\n## Other ways to start a run\n\n- **From an email you sent to MailSlurp**: `POST /emails/{emailId}/device-previews` renders an email received by any inbox, so you can test what your own app or ESP sends.\n- **From an `.eml` file or raw MIME**: `POST /emails/device-previews/import/file` or `/import/raw`.\n- **From your ESP**: send a campaign to your preview address and read runs from `/emails/device-previews/email-runs`.\n\nResults stay in your [MailSlurp dashboard](https://app.mailslurp.com/device-previews/) as well, where teammates can comment, approve and share them.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "x-api-key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// MailSlurp collection setup check (runs before every request).",
+          "const apiKey = pm.variables.get('apiKey');",
+          "const usesMailSlurp = (pm.request.url.getHost() || '').indexOf('mailslurp.com') !== -1 || String(pm.request.url.toString()).indexOf('{{baseUrl}}') === 0;",
+          "if (usesMailSlurp && (!apiKey || !apiKey.trim() || apiKey.indexOf('<') !== -1 || apiKey.indexOf('{{') !== -1)) {",
+          "  throw new Error('Set the apiKey variable to your MailSlurp API key first. Create a free key at https://app.mailslurp.com/sign-up/ then paste it into the MailSlurp environment or the collection Variables tab.');",
+          "}",
+          "if (!pm.variables.get('baseUrl')) { pm.collectionVariables.set('baseUrl', 'https://api.mailslurp.com'); }"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code === 401 || pm.response.code === 403) {",
+          "  console.warn('MailSlurp rejected the API key for ' + pm.info.requestName + '. Check the apiKey variable, or create a key at https://app.mailslurp.com/account/api-keys/');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.mailslurp.com",
+      "type": "string"
+    },
+    {
+      "key": "apiKey",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "runId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "screenshotId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "shareToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "waitAttempts",
+      "value": "0",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "id": "ff193cce-11de-4934-a6a1-1094316a59b6",
+      "name": "1. Choose clients",
+      "description": "Every target is a real client: a browser session for webmail, an emulator for Android and a physical device for iOS.",
+      "item": [
+        {
+          "id": "f1b129f3-0464-42c8-a686-13d3b9b22c34",
+          "name": "List available clients",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/device-preview-targets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "device-preview-targets"
+              ]
+            },
+            "description": "Lists every email client you can render on, with its platform, light or dark appearance and credit cost. Use the `target` values in the next request."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "const targets = Array.isArray(body) ? body : body.targets;",
+                  "pm.test('Clients are listed', function () { pm.expect(targets.length).to.be.above(0); });",
+                  "console.log('Available clients: ' + targets.map(function (x) { return x.target; }).join(', '));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d38787ca-9eaa-42a5-ac3d-722a0daae1f3",
+      "name": "2. Render an email",
+      "description": "Start a run, wait for it, then look at the screenshots.",
+      "item": [
+        {
+          "id": "3556c256-00d0-490f-a5ec-1bc907a2da00",
+          "name": "Create a preview run from HTML",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/emails/device-previews/import/html",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "emails",
+                "device-previews",
+                "import",
+                "html"
+              ]
+            },
+            "description": "Wraps the HTML in a MIME message and starts rendering it on the requested clients. Returns a run ID straight away; rendering continues in the background.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"html\": \"<!doctype html>\\n<html><head><meta name=\\\"viewport\\\" content=\\\"width=device-width,initial-scale=1\\\"><meta name=\\\"color-scheme\\\" content=\\\"light dark\\\"></head>\\n<body style=\\\"margin:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif\\\">\\n<table role=\\\"presentation\\\" width=\\\"100%\\\" cellpadding=\\\"0\\\" cellspacing=\\\"0\\\"><tr><td align=\\\"center\\\" style=\\\"padding:24px\\\">\\n<table role=\\\"presentation\\\" width=\\\"600\\\" cellpadding=\\\"0\\\" cellspacing=\\\"0\\\" style=\\\"max-width:600px;width:100%;background:#ffffff;border-radius:6px\\\">\\n<tr><td style=\\\"padding:32px 32px 8px\\\"><h1 style=\\\"margin:0;font-size:24px;color:#111827\\\">Your order has shipped</h1></td></tr>\\n<tr><td style=\\\"padding:8px 32px;color:#374151;font-size:16px;line-height:24px\\\">Hi Sam, order #10482 is on its way and should arrive on Thursday.</td></tr>\\n<tr><td style=\\\"padding:16px 32px 32px\\\"><a href=\\\"https://example.com/track/10482\\\" style=\\\"display:inline-block;background:#0f766e;color:#ffffff;padding:12px 20px;text-decoration:none;border-radius:4px;font-weight:bold\\\">Track your parcel</a></td></tr>\\n</table></td></tr></table></body></html>\",\n  \"subject\": \"Your order has shipped\",\n  \"from\": \"orders@example.com\",\n  \"sourceAlias\": \"postman\",\n  \"options\": {\n    \"targets\": [\n      \"gmail_chromium_web\",\n      \"outlook_chromium_web\",\n      \"ios_mail_physical_device\",\n      \"gmail_android_emulator\"\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200,201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Run was created', function () { pm.expect(body.run.runId).to.be.a('string'); });",
+                  "pm.collectionVariables.set('runId', body.run.runId);",
+                  "pm.collectionVariables.set('waitAttempts', 0);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "cf4eeee5-e1ef-46e5-a51a-2e925e7fa146",
+          "name": "Wait for the run to finish",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/emails/device-previews/:runId/wait?timeoutMillis=55000&pollIntervalMillis=3000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "emails",
+                "device-previews",
+                ":runId",
+                "wait"
+              ],
+              "query": [
+                {
+                  "key": "timeoutMillis",
+                  "value": "55000",
+                  "description": "Up to 60000 per call. The collection calls again until the run finishes."
+                },
+                {
+                  "key": "pollIntervalMillis",
+                  "value": "3000"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "runId",
+                  "value": "{{runId}}"
+                }
+              ]
+            },
+            "description": "Holds the request for up to 55 seconds while the clients render. If the run is still going, the test script runs this request again, up to 8 times. Most runs finish in one to three minutes."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "const attempts = Number(pm.collectionVariables.get('waitAttempts') || 0) + 1;",
+                  "pm.collectionVariables.set('waitAttempts', attempts);",
+                  "if (body.timedOut && attempts < 8) {",
+                  "  console.log('Run ' + body.run.status + ', ' + body.run.screenshotCount + ' screenshots so far. Waiting again.');",
+                  "  (pm.execution && pm.execution.setNextRequest ? pm.execution.setNextRequest('Wait for the run to finish') : postman.setNextRequest('Wait for the run to finish'));",
+                  "} else {",
+                  "  pm.test('Run finished', function () { pm.expect(body.timedOut).to.eql(false); });",
+                  "  pm.test('Run completed', function () { pm.expect(body.run.status).to.be.oneOf(['COMPLETE', 'PARTIAL']); });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "a43cdaee-5c0b-4da3-a115-86db292f598a",
+          "name": "Get the results",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/emails/device-previews/:runId/results",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "emails",
+                "device-previews",
+                ":runId",
+                "results"
+              ],
+              "variable": [
+                {
+                  "key": "runId",
+                  "value": "{{runId}}"
+                }
+              ]
+            },
+            "description": "Returns each client target and its screenshots. Open **Visualize** to see the screenshot grid. Each screenshot has a signed `accessUrl` that works for 30 minutes."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Every client has a screenshot', function () {",
+                  "  pm.expect(body.screenshots.filter(function (s) { return s.isPrimary; }).length).to.eql(body.targets.length);",
+                  "});",
+                  "const primary = body.screenshots.find(function (s) { return s.isPrimary; });",
+                  "if (primary) { pm.collectionVariables.set('screenshotId', primary.screenshotId); }",
+                  "const template = `",
+                  "<style>body{font-family:Arial,sans-serif;margin:16px;color:#111827} .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px} figure{margin:0;border:1px solid #e5e7eb;border-radius:6px;overflow:hidden;background:#fff} img{width:100%;display:block;max-height:420px;object-fit:cover;object-position:top} figcaption{padding:8px 10px;font-size:13px;border-top:1px solid #e5e7eb} .muted{color:#6b7280}</style>",
+                  "<h2 style='margin:0 0 4px'>{{subject}}</h2><p class='muted' style='margin:0 0 16px'>{{count}} screenshots. Links expire after 30 minutes; send this request again to refresh them.</p>",
+                  "<div class='grid'>{{#each shots}}<figure><a href='{{url}}' target='_blank'><img src='{{url}}' alt='{{label}}'></a><figcaption><strong>{{label}}</strong><br><span class='muted'>{{detail}}</span></figcaption></figure>{{/each}}</div>`;",
+                  "const targets = {};",
+                  "(body.targets || []).forEach(function (x) { targets[x.id] = x; });",
+                  "const shots = (body.screenshots || []).filter(function (s) { return s.isPrimary && s.accessUrl; }).map(function (s) {",
+                  "  const target = targets[s.targetId] || {};",
+                  "  const names = { gmail_chromium_web: 'Gmail web', outlook_chromium_web: 'Outlook web', yahoo_chromium_web: 'Yahoo Mail web', ios_mail_physical_device: 'Apple Mail, iPhone', ipados_mail_physical_device: 'Apple Mail, iPad', gmail_ios_physical_device: 'Gmail app, iPhone', outlook_ios_physical_device: 'Outlook app, iPhone', gmail_android_emulator: 'Gmail app, Android', outlook_android_emulator: 'Outlook app, Android', apple_mail_macos: 'Apple Mail, Mac', outlook_classic_windows: 'Outlook classic, Windows', outlook_new_windows: 'New Outlook, Windows' };",
+                  "  const key = String(target.clientProfile || '').replace(/_dark$/, '');",
+                  "  const label = (names[key] || target.clientProfile || s.title) + (target.colorScheme === 'dark' ? ', dark mode' : '');",
+                  "  return { url: s.accessUrl, label: label, detail: [target.deviceType, target.platform].filter(Boolean).join(' · ') + (s.width ? ' · ' + s.width + 'x' + s.height : '') };",
+                  "});",
+                  "pm.visualizer.set(template, { subject: body.run && body.run.sourceSubject, count: shots.length, shots: shots });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "60f734c8-a6a2-4f7a-afae-baf7732119f2",
+          "name": "Download one screenshot",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "image/png"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/emails/device-previews/:runId/screenshots/:screenshotId/image",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "emails",
+                "device-previews",
+                ":runId",
+                "screenshots",
+                ":screenshotId",
+                "image"
+              ],
+              "variable": [
+                {
+                  "key": "runId",
+                  "value": "{{runId}}"
+                },
+                {
+                  "key": "screenshotId",
+                  "value": "{{screenshotId}}"
+                }
+              ]
+            },
+            "description": "Downloads a screenshot as a PNG. Postman shows it in the response pane; save it with **Save response to file**."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});",
+                  "pm.test('Response is a PNG', function () { pm.expect(pm.response.headers.get('Content-Type')).to.include('image/png'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "e3d4d6e1-7e7b-4eb1-a65e-67d7831474b0",
+      "name": "3. Share and approve",
+      "description": "Share results with people outside MailSlurp and record a sign-off.",
+      "item": [
+        {
+          "id": "905669a5-0007-40a8-ab46-8b3222df9148",
+          "name": "Create a share link",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/emails/device-previews/:runId/share-links",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "emails",
+                "device-previews",
+                ":runId",
+                "share-links"
+              ],
+              "variable": [
+                {
+                  "key": "runId",
+                  "value": "{{runId}}"
+                }
+              ]
+            },
+            "description": "Creates a public link to the results that anyone can open without a MailSlurp account, for example a client or a teammate in Slack.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"Shared from Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200,201]);",
+                  "});",
+                  "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
+                  "pm.test('Share URL returned', function () { pm.expect(body.shareUrl || body.token).to.be.a('string'); });",
+                  "pm.collectionVariables.set('shareToken', body.token);",
+                  "if (body.shareUrl) { console.log('Share link: ' + body.shareUrl); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "887efa4a-2224-4265-a5a8-23e5964565e7",
+          "name": "Approve the run",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/emails/device-previews/:runId/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "emails",
+                "device-previews",
+                ":runId",
+                "review"
+              ],
+              "variable": [
+                {
+                  "key": "runId",
+                  "value": "{{runId}}"
+                }
+              ]
+            },
+            "description": "Records an approval or a change request on the run. Reviews show in the dashboard history.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"APPROVED\",\n  \"comment\": \"Looks good on every client.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 or 201', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200,201]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "05fd32d2-1a4a-48de-a2c7-8b764c6df480",
+          "name": "Get the review history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/emails/device-previews/:runId/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "emails",
+                "device-previews",
+                ":runId",
+                "review"
+              ],
+              "variable": [
+                {
+                  "key": "runId",
+                  "value": "{{runId}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f385652e-9499-4b44-a190-080209b5caba",
+      "name": "4. Check client support before rendering",
+      "description": "A static check of the HTML, without rendering.",
+      "item": [
+        {
+          "id": "bed6914f-a498-421a-a79c-e31b08e2c591",
+          "name": "Check HTML and CSS support by client",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tools/check-email-features-client-support",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tools",
+                "check-email-features-client-support"
+              ]
+            },
+            "description": "Scans the HTML for features some clients do not support, such as `border-radius` in Outlook for Windows. Free and instant, so it is a good first check before a render.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"emailBody\": \"<!doctype html>\\n<html><head><meta name=\\\"viewport\\\" content=\\\"width=device-width,initial-scale=1\\\"><meta name=\\\"color-scheme\\\" content=\\\"light dark\\\"></head>\\n<body style=\\\"margin:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif\\\">\\n<table role=\\\"presentation\\\" width=\\\"100%\\\" cellpadding=\\\"0\\\" cellspacing=\\\"0\\\"><tr><td align=\\\"center\\\" style=\\\"padding:24px\\\">\\n<table role=\\\"presentation\\\" width=\\\"600\\\" cellpadding=\\\"0\\\" cellspacing=\\\"0\\\" style=\\\"max-width:600px;width:100%;background:#ffffff;border-radius:6px\\\">\\n<tr><td style=\\\"padding:32px 32px 8px\\\"><h1 style=\\\"margin:0;font-size:24px;color:#111827\\\">Your order has shipped</h1></td></tr>\\n<tr><td style=\\\"padding:8px 32px;color:#374151;font-size:16px;line-height:24px\\\">Hi Sam, order #10482 is on its way and should arrive on Thursday.</td></tr>\\n<tr><td style=\\\"padding:16px 32px 32px\\\"><a href=\\\"https://example.com/track/10482\\\" style=\\\"display:inline-block;background:#0f766e;color:#ffffff;padding:12px 20px;text-decoration:none;border-radius:4px;font-weight:bold\\\">Track your parcel</a></td></tr>\\n</table></td></tr></table></body></html>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () {",
+                  "  pm.expect(pm.response.code, pm.response.text().slice(0, 500)).to.be.oneOf([200]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
