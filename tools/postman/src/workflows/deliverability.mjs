@@ -21,6 +21,8 @@ export const deliverability = {
       "3. Set the collection variable `domain` to your sending domain (it starts as `github.com`), then run the collection.",
       "",
       "The sample campaign has a broken image on purpose, so the audit reports it.",
+      "",
+      "Repeating the same check on the same domain or HTML within a short time returns `429 Too Many Requests`. Wait a few minutes, or change `domain` or the HTML, and run it again.",
     ]),
     items: [
       folder("1. Audit an email before sending", [

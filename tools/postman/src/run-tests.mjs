@@ -28,6 +28,9 @@ for (const file of files) {
     newman.run(
       {
         collection: path.join(dir, file),
+        // Run with the published environment, as users do, so environment variables that
+        // shadow collection variables show up as failures here.
+        environment: path.join(dir, "..", "environments", "mailslurp.postman_environment.json"),
         envVar: [{ key: "apiKey", value: apiKey }, ...extra],
         reporters: ["cli"],
         reporter: { cli: { noSummary: false, noAssertions: false } },
