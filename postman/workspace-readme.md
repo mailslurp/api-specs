@@ -26,7 +26,7 @@ Each one runs top to bottom with tests, in the Collection Runner or with Newman 
 | [AI extraction](https://www.postman.com/mailslurp-api/mailslurp-email-api/collection/20377432-e5a4f5bf-ac95-4184-a17a-974a72401a52) | Turn emails, attachments and SMS into JSON with your own schema, and assert on the result. |
 | [Email audit, DNS checks and domain monitoring](https://www.postman.com/mailslurp-api/mailslurp-email-api/collection/20377432-7d52d34f-982b-4bab-8c9b-d129ac6956ca) | Audit an email before sending, check SPF, DKIM, DMARC and blacklists, and monitor a domain. |
 | [Open and click tracking](https://www.postman.com/mailslurp-api/mailslurp-email-api/collection/20377432-615de800-97c1-4d11-8990-d5dfd6e926ec) | Add tracking to email you send with any provider and read the events. |
-| [MCP server for AI agents](https://www.postman.com/mailslurp-api/mailslurp-email-api/collection/20377432-600a7d88-ad28-4e00-9121-2b8c9e850a6d) | Call the MailSlurp MCP server over JSON-RPC and see how agents connect with OAuth. |
+| [MCP server for AI agents](https://www.postman.com/mailslurp-api/mailslurp-email-api/collection/20377432-600a7d88-ad28-4e00-9121-2b8c9e850a6d) | Call the MailSlurp MCP server over JSON-RPC with tests and see how agents connect with OAuth. For Postman's own MCP client, open the [docs MCP server request](https://www.postman.com/mailslurp-api/mailslurp-email-api/mcp-request/6b1c906552ae8f1b5ad6eb35). |
 
 ### API reference
 

@@ -49,5 +49,9 @@
   "spec": {
     "id": "fc6ab693-7d4e-4423-81fc-0980cd3c8045",
     "file": "openapi/mailslurp-public.json"
+  },
+  "manual": {
+    "mcpRequest": "https://www.postman.com/mailslurp-api/mailslurp-email-api/mcp-request/6b1c906552ae8f1b5ad6eb35",
+    "note": "MCP request collection \"MailSlurp: MCP servers (native MCP requests)\" is edited in the Postman UI; the API does not list MCP collections."
   }
 }

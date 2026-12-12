@@ -17,7 +17,7 @@ const rows = [
   ["ai-extraction", "AI extraction", "Turn emails, attachments and SMS into JSON with your own schema, and assert on the result."],
   ["deliverability", "Email audit, DNS checks and domain monitoring", "Audit an email before sending, check SPF, DKIM, DMARC and blacklists, and monitor a domain."],
   ["tracking", "Open and click tracking", "Add tracking to email you send with any provider and read the events."],
-  ["mcp", "MCP server for AI agents", "Call the MailSlurp MCP server over JSON-RPC and see how agents connect with OAuth."],
+  ["mcp", "MCP server for AI agents", "Call the MailSlurp MCP server over JSON-RPC with tests and see how agents connect with OAuth. For Postman's own MCP client, open the [docs MCP server request](https://www.postman.com/mailslurp-api/mailslurp-email-api/mcp-request/6b1c906552ae8f1b5ad6eb35)."],
 ];
 
 export function workspaceReadme(map) {
