@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeWorkspaceReadme, workspaceAbout } from "./workspace.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../../..");
@@ -76,6 +77,25 @@ if (!filter || "environment".includes(filter)) {
     map.environment.uid = res.environment?.uid;
     console.log(`Created environment ${env.name} (${map.environment.uid})`);
   }
+}
+
+if (map.spec?.id && (!filter || "spec".includes(filter))) {
+  const content = fs.readFileSync(path.join(root, map.spec.file), "utf8");
+  await call("PATCH", `/specs/${map.spec.id}/files/index.json`, { content });
+  console.log("Updated Spec Hub spec MailSlurp API");
+}
+
+if (!filter || "workspace".includes(filter)) {
+  // Written after the collections so new collection links are in the README.
+  const description = writeWorkspaceReadme(root, map);
+  const current = dryRun ? {} : (await call("GET", `/workspaces/${workspace}`)).workspace;
+  await call("PUT", `/workspaces/${workspace}`, { workspace: { name: current.name || "MailSlurp Email API", type: "public", description, about: workspaceAbout } });
+  // The API's "type" also sets visibility: sending "team" makes the workspace private to the team.
+  if (!dryRun) {
+    const after = (await call("GET", `/workspaces/${workspace}`)).workspace;
+    if (after.visibility !== "public") throw new Error(`Workspace visibility is ${after.visibility}; it must stay public.`);
+  }
+  console.log("Updated workspace README");
 }
 
 if (!dryRun) fs.writeFileSync(mapFile, JSON.stringify(map, null, 2) + "\n");

@@ -45,5 +45,9 @@
   ],
   "environment": {
     "uid": "20377432-ca54eef8-e15c-4d18-8ecb-74a4df5eb063"
+  },
+  "spec": {
+    "id": "fc6ab693-7d4e-4423-81fc-0980cd3c8045",
+    "file": "openapi/mailslurp-public.json"
   }
 }

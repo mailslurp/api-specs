@@ -35,7 +35,12 @@ PLAYWRIGHT=/path/to/@playwright/test npm run banners
 `publish` reads the Postman key from `POSTMAN_API_KEY` or `~/.config/mailslurp/postman/api-key`.
 It updates the collections listed in `postman/publish-map.json` in place, so forks, watchers
 and links survive; a collection without a `uid` is created and its uid written back.
-Commit the map after creating a collection.
+Commit the map after creating a collection. It also updates the Spec Hub spec from
+`openapi/mailslurp-public.json` and the workspace description and summary.
+
+The README on the workspace overview is a separate Postman document (WORKSPACE-README) that
+the API cannot edit. `postman/workspace-readme.md` is its source: paste it into the document's
+Markdown editor when the collection list changes.
 
 Run `npm test` before publishing. The inbox placement collection uses one placement test and
 the device previews collection uses four render credits, so skip them for routine checks:
