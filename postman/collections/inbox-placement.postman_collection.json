@@ -492,14 +492,14 @@
                   "const body = pm.response.code < 300 && pm.response.text() ? pm.response.json() : {};",
                   "pm.test('Results include the run', function () { pm.expect(body.run.id).to.eql(pm.collectionVariables.get('placementTestId')); });",
                   "const template = `",
-                  "<style>body{font-family:Arial,sans-serif;margin:16px;color:#111827} table{border-collapse:collapse;width:100%;font-size:14px} th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #e5e7eb} th{color:#6b7280;font-weight:normal} .INBOX{color:#047857;font-weight:bold} .SPAM{color:#b91c1c;font-weight:bold} .PROMOTIONS,.UPDATES,.OTHER{color:#92400e;font-weight:bold}</style>",
+                  "<style>body{font-family:Arial,sans-serif;margin:16px;color:#111827} table{border-collapse:collapse;width:100%;font-size:14px} th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #e5e7eb} th{color:#6b7280;font-weight:normal} .INBOX{color:#047857;font-weight:bold} .SPAM,.JUNK{color:#b91c1c;font-weight:bold} .WAITING{color:#9ca3af} .PROMOTIONS,.UPDATES,.OTHER{color:#92400e;font-weight:bold}</style>",
                   "<h2 style='margin:0 0 4px'>Inbox placement</h2>",
                   "<p style='margin:0 0 16px'>{{inbox}} inbox · {{spam}} spam · {{missing}} not received · {{total}} seed inboxes</p>",
                   "<table><tr><th>Provider</th><th>Seed inbox</th><th>Folder</th></tr>{{#each rows}}<tr><td>{{provider}}</td><td>{{address}}</td><td class='{{folder}}'>{{folder}}</td></tr>{{/each}}</table>`;",
                   "const run = body.run || {};",
                   "const remote = body.results || {};",
                   "const list = remote.targets || [];",
-                  "const rows = list.map(function (r) { return { provider: r.provider || '', address: r.seedAddress || '', folder: String(r.placementFolder || r.placementVerdict || 'WAITING').toUpperCase() }; });",
+                  "const rows = list.map(function (r) { return { provider: r.provider || '', address: r.seedAddress || '', folder: String(r.placementFolder || r.placementVerdict || 'WAITING').toUpperCase().replace('JUNKEMAIL', 'JUNK') }; });",
                   "pm.visualizer.set(template, { inbox: run.inboxTargets, spam: run.spamTargets, missing: run.notReceivedTargets, total: run.totalTargets, rows: rows });"
                 ]
               }

@@ -321,7 +321,7 @@
                   "  const names = { gmail_chromium_web: 'Gmail web', outlook_chromium_web: 'Outlook web', yahoo_chromium_web: 'Yahoo Mail web', ios_mail_physical_device: 'Apple Mail, iPhone', ipados_mail_physical_device: 'Apple Mail, iPad', gmail_ios_physical_device: 'Gmail app, iPhone', outlook_ios_physical_device: 'Outlook app, iPhone', gmail_android_emulator: 'Gmail app, Android', outlook_android_emulator: 'Outlook app, Android', apple_mail_macos: 'Apple Mail, Mac', outlook_classic_windows: 'Outlook classic, Windows', outlook_new_windows: 'New Outlook, Windows' };",
                   "  const key = String(target.clientProfile || '').replace(/_dark$/, '');",
                   "  const label = (names[key] || target.clientProfile || s.title) + (target.colorScheme === 'dark' ? ', dark mode' : '');",
-                  "  return { url: s.accessUrl, label: label, detail: [target.deviceType, target.platform].filter(Boolean).join(' · ') + (s.width ? ' · ' + s.width + 'x' + s.height : '') };",
+                  "  return { url: s.accessUrl, label: label, detail: ({ ios: 'iOS', ipados: 'iPadOS', android: 'Android', macos: 'macOS', windows: 'Windows', linux: 'Web browser' }[target.platform] || target.platform || '') + (s.width ? ' · ' + s.width + 'x' + s.height : '') };",
                   "});",
                   "pm.visualizer.set(template, { subject: body.run && body.run.sourceSubject, count: shots.length, shots: shots });"
                 ]
