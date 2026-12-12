@@ -565,7 +565,7 @@ export function buildReference(spec, { id } = {}) {
     "3. Paste the key into the environment's `apiKey` value. Every request sends it as the `x-api-key` header through collection-level auth, so you never set it per request.",
     "4. Send **Account > Get user info** to check the key, then try **Inboxes > Create and delete inboxes > Create an inbox with options**.",
     "",
-    "Requests that need an ID read it from a variable such as `{{inboxId}}` or `{{emailId}}`. Set them in the environment, or run the workflow collections in this workspace, which save them for you.",
+    "Requests that need an ID read it from a variable such as `{{inboxId}}` or `{{emailId}}`. Create requests and the wait-for requests save those IDs on the collection, so you can create an inbox, send to it, wait for the email and then read, reply to or delete it without copying IDs. You can also set them in the environment.",
     "",
     "## Folders",
     "",
